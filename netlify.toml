@@ -1,0 +1,11 @@
+# Netlify publie l'application web contenue dans docs/
+[build]
+  publish = "docs"
+  command = ""
+
+# Le fichier Android est servi depuis l'adresse du site
+[[redirects]]
+  from = "/CahierTontine.apk"
+  to = "https://github.com/issamatougege-dot/cahier-tontine/releases/latest/download/CahierTontine.apk"
+  status = 302
+  force = true
