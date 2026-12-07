@@ -1,0 +1,49 @@
+name: Construire l'APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Mettre la dernière version de l'application dans l'APK
+        run: |
+          cp docs/index.html app/src/main/assets/index.html
+          sed -i 's#<link rel="manifest" href="manifest.webmanifest">##' app/src/main/assets/index.html
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Compiler l'application
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renommer l'APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CahierTontine.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CahierTontine-apk
+          path: CahierTontine.apk
+
+      - name: Publier l'APK en téléchargement
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Cahier de Tontine 1.0.${{ github.run_number }}
+          body: Fichier à installer sur Android. Ouvrez CahierTontine.apk sur le téléphone et autorisez l'installation.
+          files: CahierTontine.apk
+          make_latest: true
