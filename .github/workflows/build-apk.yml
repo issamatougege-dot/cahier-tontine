@@ -45,3 +45,21 @@ jobs:
           body: Fichier à installer sur Android. Ouvrez CahierTontine.apk sur le téléphone et autorisez l'installation.
           files: CahierTontine.apk
           make_latest: true
+
+      - name: Préparer le site (application web + fichier APK)
+        run: |
+          mkdir site
+          cp -r docs/. site/
+          cp CahierTontine.apk site/
+          touch site/.nojekyll
+          printf '/CahierTontine.apk\n  Content-Type: application/vnd.android.package-archive\n  Content-Disposition: attachment; filename="CahierTontine.apk"\n' > site/_headers
+
+      - name: Publier le site (Netlify et GitHub Pages lisent la branche gh-pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./site
+          force_orphan: true
+          user_name: issamatougege-dot
+          user_email: issamatougege-dot@users.noreply.github.com
