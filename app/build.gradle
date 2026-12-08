@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// Numéro de version qui augmente à chaque compilation sur GitHub,
+// pour qu'Android accepte chaque nouvel APK comme une mise à jour.
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
 android {
     namespace 'sn.tontine.cahier'
     compileSdk 34
@@ -10,13 +14,29 @@ android {
         applicationId 'sn.tontine.cahier'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 100 + buildNumber
+        versionName "1.1." + buildNumber
+    }
+
+    // Clé de signature permanente : toujours la même, fournie par les secrets GitHub.
+    signingConfigs {
+        stable {
+            def ks = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias "tontine"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.stable
+            }
         }
     }
 

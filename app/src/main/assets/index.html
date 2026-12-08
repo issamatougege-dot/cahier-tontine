@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b4a37">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tontine">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Cahier de Tontine</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1512);--ink:light-dark(#14211b,#e8efe9);--mute:light-dark(#5b6b62,#9fb0a6);--line:light-dark(#dfe6e1,#26332c);--soft:light-dark(#f3f7f4,#17201b);--green:light-dark(#0b6b4f,#3fbf8f);--band:#0b4a37;--gold:#e8a317;--red:light-dark(#b3261e,#ff7a70);--card:light-dark(#fff,#141c18)}
@@ -77,9 +84,14 @@ label input,label select{margin-top:4px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .note{font-size:13px;color:var(--mute);margin-top:18px}
 @media(max-width:600px){.cell{width:34px;height:32px}.grid td.name,.grid th.name{min-width:130px;padding-left:8px}.mem .hide{display:none}}
+.install{background:#082f23;color:#e9f5ef;padding-block:12px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.install .wrap{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.install span{font-size:15px}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border-radius:10px;background:var(--gold);color:#1d1400;font-weight:600;font-size:15px;text-decoration:none}
 </style>
 </head>
 <body>
+<div class="install" id="installBar" hidden><div class="wrap"><span id="installTxt"></span><div class="btns"><button class="primary" id="installBtn" hidden>Installer l'application</button><a class="btnlink" id="apkLink" href="CahierTontine.apk" download hidden>Télécharger l'application Android (.apk)</a></div></div></div>
 <header class="band top">
  <div class="wrap">
   <div class="row">
@@ -462,6 +474,24 @@ function apply(){
 }
 window.__test={readFile,get st(){return st},apply:()=>apply()};
 render();
+}
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+<script>
+{
+ const bar=document.getElementById('installBar'),txt=document.getElementById('installTxt'),btn=document.getElementById('installBtn'),apk=document.getElementById('apkLink');
+ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+ let deferred=null;
+ if(!standalone&&!window.Android){
+  bar.hidden=false;
+  if(ios)txt.textContent="Pour installer sur iPhone : touchez Partager (dans Edge ou Chrome : touchez d'abord ⋯), puis « Sur l'écran d'accueil ».";
+  else if(android){txt.textContent="Installez le Cahier de Tontine sur ce téléphone.";apk.hidden=false}
+  else txt.textContent="Pour installer sur l'ordinateur : cliquez sur « Installer l'application », ou dans Edge : menu ⋯ › Applications › Installer ce site en tant qu'application.";
+ }
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;btn.hidden=false;if(!android)txt.textContent="Installez le Cahier de Tontine sur cet appareil, il s'ouvrira comme une application, même sans connexion."});
+ btn.onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;btn.hidden=true};
+ addEventListener('appinstalled',()=>{bar.hidden=true});
 }
 </script>
 </body>
