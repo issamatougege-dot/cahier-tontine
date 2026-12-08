@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b4a37">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tontine">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Cahier de Tontine</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1512);--ink:light-dark(#14211b,#e8efe9);--mute:light-dark(#5b6b62,#9fb0a6);--line:light-dark(#dfe6e1,#26332c);--soft:light-dark(#f3f7f4,#17201b);--green:light-dark(#0b6b4f,#3fbf8f);--band:#0b4a37;--gold:#e8a317;--red:light-dark(#b3261e,#ff7a70);--card:light-dark(#fff,#141c18)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,"Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{letter-spacing:-.02em;line-height:1.08;margin:0;font-weight:800}
+.top{background:var(--band);color:#fff;padding-top:calc(env(safe-area-inset-top,0px) + 24px)}
+.top .row{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-end;justify-content:space-between}
+.top h1{font-size:clamp(30px,4.4vw,46px)}
+.top .sub{color:#bfe0d2;margin-top:6px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font-weight:600;font-size:15px;font-family:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{border-color:var(--green)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.primary{background:var(--gold);border-color:var(--gold);color:#1d1400}
+.top button{background:transparent;color:#fff;border-color:#3f7d67}
+.top .primary{background:var(--gold);color:#1d1400;border-color:var(--gold)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:14px 24px;margin-top:24px}
+.stat .k{color:#bfe0d2;font-size:14px}
+.stat .v{font-weight:800;font-size:clamp(23px,2.6vw,31px);letter-spacing:-.02em;white-space:nowrap}
+.stat .s{font-size:14px;color:#d9ece3}
+.meter{height:8px;background:#ffffff26;border-radius:9px;margin-top:8px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--gold)}
+.ghead{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.ghead h2{font-size:25px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute)}
+.legend b{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%}
+.grid th,.grid td{border-bottom:1px solid var(--line);padding:6px;text-align:center;font-size:14px}
+.grid th{font-weight:600;color:var(--mute);white-space:nowrap;background:var(--soft)}
+.grid td.name,.grid th.name{text-align:left;padding-left:14px;min-width:170px}
+.grid td.name b{display:block;font-weight:600}
+.grid td.name small{color:var(--mute)}
+.grid th.cur{background:var(--gold);color:#1d1400}
+.cell{width:40px;height:36px;min-height:0;padding:0;border-radius:8px;border:1.5px solid var(--line);background:transparent;font-size:13px;font-weight:700}
+.cell.paid{background:var(--green);border-color:var(--green);color:#fff}
+.cell.late{border-color:var(--red);color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.cell.ben{box-shadow:0 0 0 3px var(--gold)}
+.grid tfoot td{font-weight:600;font-size:13px;color:var(--mute);white-space:nowrap}
+.tot{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.two{display:grid;gap:28px;align-items:start}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--card)}
+.panel h2{font-size:23px;margin-bottom:6px}
+.hint{color:var(--mute);font-size:14px;margin:0 0 14px}
+.drop{display:block;border:2px dashed var(--green);border-radius:14px;padding:26px 16px;text-align:center;background:color-mix(in srgb,var(--green) 6%,transparent);cursor:pointer;color:var(--ink)}
+.drop.on{background:color-mix(in srgb,var(--gold) 18%,transparent);border-color:var(--gold)}
+.drop strong{display:block;font-size:18px}
+.fmts{display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.fmts span{font-size:13px;border:1px solid var(--line);border-radius:20px;padding:2px 10px;background:var(--card)}
+.map{margin-top:18px}
+.map table td,.map table th{padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px;text-align:left;vertical-align:top}
+.map .ex{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+select,input{font-size:16px;font-family:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;width:100%}
+.prev td,.prev th{white-space:nowrap}
+.msg{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:14px;background:var(--soft)}
+.msg.err{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.msg.ok{background:color-mix(in srgb,var(--green) 14%,transparent)}
+.mem td{padding:6px 4px;border-bottom:1px solid var(--line)}
+.mem th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 4px}
+.mem input{min-height:38px;padding:6px 8px}
+.mem .o{width:64px}.mem .p{width:64px}
+.x{min-height:38px;padding:4px 10px;color:var(--red)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;margin:14px 0}
+label{font-size:14px;color:var(--mute);display:block}
+label input,label select{margin-top:4px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+@media(max-width:600px){.cell{width:34px;height:32px}.grid td.name,.grid th.name{min-width:130px;padding-left:8px}.mem .hide{display:none}}
+.install{background:#082f23;color:#e9f5ef;padding-block:12px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.install .wrap{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.install span{font-size:15px}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border-radius:10px;background:var(--gold);color:#1d1400;font-weight:600;font-size:15px;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="install" id="installBar" hidden><div class="wrap"><span id="installTxt"></span><div class="btns"><button class="primary" id="installBtn" hidden>Installer l'application</button><a class="btnlink" id="apkLink" href="CahierTontine.apk" download hidden>Télécharger l'application Android (.apk)</a></div></div></div>
+<header class="band top">
+ <div class="wrap">
+  <div class="row">
+   <div><h1 id="tName">Tontine</h1><div class="sub" id="tSub"></div></div>
+   <div class="btns">
+    <button id="prevT" aria-label="Tour précédent">◀</button>
+    <button id="nextT" aria-label="Tour suivant">▶</button>
+    <button class="primary" id="goImport">Importer Excel ou Word</button>
+   </div>
+  </div>
+  <div class="stats" id="stats"></div>
+ </div>
+</header>
+
+<section class="band">
+ <div class="wrap">
+  <div class="ghead">
+   <h2>Le cahier des cotisations</h2>
+   <div class="legend"><span><b style="background:var(--green)"></b>Payé</span><span><b style="border:1.5px solid var(--red)"></b>En retard</span><span><b style="box-shadow:0 0 0 3px var(--gold) inset"></b>Bénéficiaire du tour</span></div>
+  </div>
+  <div class="scroll"><table class="grid" id="grid"></table></div>
+  <div class="actions">
+   <button id="undo">Annuler la dernière action</button>
+   <button id="exportCsv">Exporter pour Excel</button>
+   <button id="backup">Sauvegarder</button>
+   <button id="restoreBtn">Restaurer une sauvegarde</button>
+   <input type="file" id="restore" accept=".json,application/json" hidden>
+  </div>
+  <div id="ioMsg"></div>
+ </div>
+</section>
+
+<section class="band" style="padding-top:0">
+ <div class="wrap two">
+  <div class="panel" id="importPanel">
+   <h2>Importer vos anciens fichiers</h2>
+   <p class="hint">Choisissez le cahier Excel, CSV ou Word que vous teniez avant. Chaque colonne est reconnue (nom, téléphone, ordre de passage, montant, tours payés) et vous vérifiez la correspondance avant d'importer.</p>
+   <label class="drop" id="drop" for="file">
+    <strong>Choisir un fichier</strong>
+    <span>ou le déposer ici</span>
+    <div class="fmts"><span>.xlsx</span><span>.csv</span><span>.docx</span><span>.txt</span></div>
+   </label>
+   <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.docx,.txt,.xls,.doc" hidden>
+   <div id="mapZone"></div>
+  </div>
+
+  <div class="panel">
+   <h2>Réglages et membres</h2>
+   <div class="form">
+    <label>Nom de la tontine<input id="sNom"></label>
+    <label>Monnaie<select id="sDevise"><option value="EUR">Euro (€)</option><option value="XOF">Franc CFA (F)</option></select></label>
+    <label><span id="lMontant">Cotisation par part (€)</span><input id="sMontant" type="number" min="0" step="any"></label>
+    <label>Fréquence<select id="sFreq"><option value="7">Chaque semaine</option><option value="14">Chaque quinzaine</option><option value="30">Chaque mois</option></select></label>
+    <label>Premier tour le<input id="sDebut" type="date"></label>
+   </div>
+   <div class="scroll"><table class="mem" id="mem"></table></div>
+   <form class="form" id="add">
+    <label>Nouveau membre<input id="aNom" placeholder="Prénom et nom" required></label>
+    <label>Téléphone<input id="aTel" inputmode="tel"></label>
+    <label>Parts<input id="aPart" type="number" min="0.5" step="0.5" value="1"></label>
+    <button class="primary" style="align-self:end">Ajouter</button>
+   </form>
+   <div class="actions"><button id="reset">Recharger l'exemple</button><button id="clear">Tout vider</button></div>
+   <div id="confirm"></div>
+  </div>
+ </div>
+ <p class="wrap note">Au premier lancement, les membres affichés sont un exemple. Tout reste enregistré sur cet appareil, sans connexion. Pensez à « Sauvegarder » régulièrement.</p>
+</section>
+
+<script>
+{
+const KEY='cahier-tontine-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+const CUR=()=>st&&st.t&&st.t.devise==='XOF'?'XOF':'EUR';
+const F=n=>{const e=CUR()==='EUR';return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:e?2:0}).format(e?Math.round(n*100)/100:Math.round(n)).replace(/[\u202f\u00a0]/g,' ')+(e?' €':' F')};
+const RATE=655.957;
+const uid=()=>Math.random().toString(36).slice(2,9);
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+
+function sample(){
+ const noms=[['Awa Diop','77 412 30 11'],['Fatou Ndiaye','76 220 45 90'],['Mariama Ba','78 301 22 64'],['Aminata Fall','77 655 10 08'],['Khady Sarr','70 118 76 43'],['Ndèye Gueye','77 904 51 27'],['Coumba Faye','76 543 09 81'],['Bineta Sy','78 777 12 30'],['Seynabou Cissé','77 360 88 14'],['Astou Mbaye','76 015 63 72']];
+ const m=noms.map((n,i)=>({id:uid(),nom:n[0],tel:n[1],ordre:i+1,part:i===3?2:1,notes:''}));
+ const pay={};const late={'4|6':1,'4|7':1,'6|7':1,'8|2':1};
+ m.forEach((x,i)=>{for(let s=1;s<=8;s++){if(late[i+'|'+s])continue;if(s===8&&i%3===1)continue;pay[x.id+'|'+s]=50*x.part}});
+ return {t:{nom:'Tontine And Suxali',montant:50,devise:'EUR',freq:30,debut:'2026-05-03'},m,pay,manual:null};
+}
+let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!st||!st.t)st=sample();
+if(!st.t.devise){if(st.t.nom==='Tontine And Suxali'&&+st.t.montant===25000)st=sample();else st.t.devise='XOF'}
+let hist=[];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const snap=()=>{hist.push(JSON.stringify(st));if(hist.length>30)hist.shift()};
+
+const sorted=()=>[...st.m].sort((a,b)=>(a.ordre||999)-(b.ordre||999));
+const nTours=()=>Math.max(st.m.length,1);
+function autoTour(){
+ const d0=new Date(st.t.debut+'T00:00:00'),now=new Date(ymd(new Date())+'T00:00:00');
+ if(isNaN(d0))return 1;
+ let k;if(+st.t.freq===30){k=(now.getFullYear()-d0.getFullYear())*12+now.getMonth()-d0.getMonth()+(now.getDate()>=d0.getDate()?1:0)}
+ else k=Math.floor((now-d0)/864e5/st.t.freq)+1;
+ return Math.min(Math.max(k,1),nTours());
+}
+const cur=()=>Math.min(Math.max(st.manual||autoTour(),1),nTours());
+function tourDate(s){
+ const d=new Date(st.t.debut+'T00:00:00');if(isNaN(d))return '';
+ if(+st.t.freq===30)d.setMonth(d.getMonth()+s-1);else d.setDate(d.getDate()+(s-1)*st.t.freq);
+ return d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+}
+const due=x=>(+st.t.montant||0)*(+x.part||1);
+
+function render(){
+ const M=sorted(),n=nTours(),c=cur();
+ $('tName').textContent=st.t.nom||'Tontine';
+ const freqTxt={7:'hebdomadaire',14:'par quinzaine',30:'mensuelle'}[st.t.freq]||'';
+ $('tSub').textContent=`${M.length} membres · ${F(st.t.montant||0)} par part · ${freqTxt} · tour ${c} sur ${n}`;
+ const ben=M[c-1];
+ const expected=M.reduce((s,x)=>s+due(x),0);
+ const got=M.reduce((s,x)=>s+(st.pay[x.id+'|'+c]||0),0);
+ let lateN=0,lateAmt=0,total=0;
+ M.forEach(x=>{for(let s=1;s<=n;s++){const v=st.pay[x.id+'|'+s]||0;total+=v;if(s<c&&!v){lateN++;lateAmt+=due(x)}}});
+ const pct=expected?Math.min(100,got/expected*100):0;
+ $('stats').innerHTML=`
+  <div class="stat"><div class="k">Bénéficiaire du tour ${c}</div><div class="v">${esc(ben?ben.nom:'—')}</div><div class="s">${esc(ben?ben.tel:'')} ${tourDate(c)?'· '+tourDate(c):''}</div></div>
+  <div class="stat"><div class="k">Caisse du tour</div><div class="v">${F(got)}</div><div class="s">sur ${F(expected)} attendus</div><div class="meter"><i style="width:${pct}%"></i></div></div>
+  <div class="stat"><div class="k">Retards (tours passés)</div><div class="v">${F(lateAmt)}</div><div class="s">${lateN} cotisation${lateN>1?'s':''} manquante${lateN>1?'s':''}</div></div>
+  <div class="stat"><div class="k">Total encaissé</div><div class="v">${F(total)}</div><div class="s">depuis le premier tour</div></div>`;
+ let h='<thead><tr><th class="name">Membre</th>';
+ for(let s=1;s<=n;s++)h+=`<th class="${s===c?'cur':''}">T${s}<br><small>${tourDate(s)}</small></th>`;
+ h+='<th>Payé</th></tr></thead><tbody>';
+ M.forEach((x,i)=>{
+  let sum=0;h+=`<tr><td class="name"><b>${esc(x.nom)}</b><small>${esc(x.tel)}${+x.part!==1?' · '+esc(x.part)+' parts':''}</small></td>`;
+  for(let s=1;s<=n;s++){const v=st.pay[x.id+'|'+s]||0;sum+=v;
+   const cls=['cell',v?'paid':(s<c?'late':''),i===s-1?'ben':''].join(' ');
+   h+=`<td><button class="${cls}" data-m="${esc(x.id)}" data-s="${s}" aria-label="${esc(x.nom)} tour ${s} ${v?'payé':'non payé'}">${v?'✓':(i===s-1?'★':'')}</button></td>`}
+  h+=`<td class="tot">${F(sum)}</td></tr>`});
+ h+='</tbody><tfoot><tr><td class="name">Collecté</td>';
+ for(let s=1;s<=n;s++){{const v=M.reduce((a,x)=>a+(st.pay[x.id+'|'+s]||0),0);h+=`<td>${CUR()==='EUR'?Math.round(v)+' €':Math.round(v/1000)+'k'}</td>`}}
+ h+=`<td class="tot">${F(total)}</td></tr></tfoot>`;
+ $('grid').innerHTML=M.length?h:'<tbody><tr><td style="padding:28px">Aucun membre. Importez un fichier ou ajoutez des membres.</td></tr></tbody>';
+ $('sDevise').value=CUR();$('lMontant').textContent='Cotisation par part ('+(CUR()==='EUR'?'€':'F CFA')+')';$('sNom').value=st.t.nom||'';$('sMontant').value=st.t.montant||'';$('sFreq').value=String(st.t.freq||30);$('sDebut').value=st.t.debut||'';
+ $('mem').innerHTML='<thead><tr><th>Ordre</th><th>Nom</th><th class="hide">Téléphone</th><th>Parts</th><th></th></tr></thead><tbody>'+M.map(x=>`<tr>
+  <td class="o"><input type="number" min="1" data-f="ordre" data-id="${esc(x.id)}" value="${esc(x.ordre)}"></td>
+  <td><input data-f="nom" data-id="${esc(x.id)}" value="${esc(x.nom)}"></td>
+  <td class="hide"><input data-f="tel" data-id="${esc(x.id)}" value="${esc(x.tel)}"></td>
+  <td class="p"><input type="number" min="0.5" step="0.5" data-f="part" data-id="${esc(x.id)}" value="${esc(x.part)}"></td>
+  <td><button class="x" data-del="${esc(x.id)}" aria-label="Retirer ${esc(x.nom)}">✕</button></td></tr>`).join('')+'</tbody>';
+ save();
+}
+
+$('grid').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)return;const x=st.m.find(m=>m.id===b.dataset.m);if(!x)return;snap();const k=x.id+'|'+b.dataset.s;if(st.pay[k])delete st.pay[k];else st.pay[k]=due(x)||1;render()});
+$('undo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());render()}};
+$('prevT').onclick=()=>{st.manual=Math.max(1,cur()-1);render()};
+$('nextT').onclick=()=>{st.manual=Math.min(nTours(),cur()+1);render()};
+$('goImport').onclick=()=>$('importPanel').scrollIntoView({behavior:'smooth'});
+[['sNom','nom'],['sMontant','montant'],['sFreq','freq'],['sDebut','debut']].forEach(([id,f])=>$(id).addEventListener('change',e=>{snap();st.t[f]=(f==='montant'||f==='freq')?+e.target.value:e.target.value;st.manual=null;render()}));
+$('sDevise').addEventListener('change',e=>{const to=e.target.value,from=CUR();if(to===from)return;snap();const cv=v=>to==='EUR'?Math.round(v/RATE*100)/100:Math.round(v*RATE);st.t.montant=cv(+st.t.montant||0);Object.keys(st.pay).forEach(k=>st.pay[k]=cv(st.pay[k]));st.t.devise=to;render()});
+$('mem').addEventListener('change',e=>{const i=e.target;const x=st.m.find(m=>m.id===i.dataset.id);if(!x)return;snap();x[i.dataset.f]=(i.dataset.f==='ordre'||i.dataset.f==='part')?+i.value:i.value;render()});
+$('mem').addEventListener('click',e=>{const id=e.target.dataset.del;if(!id)return;snap();st.m=st.m.filter(m=>m.id!==id);Object.keys(st.pay).forEach(k=>{if(k.startsWith(id+'|'))delete st.pay[k]});renum();render()});
+function renum(){sorted().forEach((x,i)=>x.ordre=i+1)}
+$('add').addEventListener('submit',e=>{e.preventDefault();snap();st.m.push({id:uid(),nom:$('aNom').value.trim(),tel:$('aTel').value.trim(),ordre:st.m.length+1,part:+$('aPart').value||1,notes:''});$('aNom').value=$('aTel').value='';render()});
+function ask(txt,fn){$('confirm').innerHTML=`<div class="msg">${esc(txt)}<div class="actions"><button class="primary" id="cy">Confirmer</button><button id="cn">Annuler</button></div></div>`;$('cy').onclick=()=>{snap();fn();$('confirm').innerHTML='';render()};$('cn').onclick=()=>$('confirm').innerHTML=''}
+$('reset').onclick=()=>ask("Remplacer vos données par l'exemple ?",()=>{st=sample()});
+$('clear').onclick=()=>ask('Supprimer tous les membres et paiements ?',()=>{st.m=[];st.pay={};st.manual=null});
+
+/* ---------- Export, sauvegarde, restauration ---------- */
+const ioMsg=(t,cls)=>{$('ioMsg').innerHTML=`<div class="msg ${cls||''}">${esc(t)}</div>`};
+function download(name,text,mime){
+ if(window.Android&&Android.saveFile){Android.saveFile(name,btoa(unescape(encodeURIComponent(text))),mime);return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'tontine';
+$('exportCsv').onclick=()=>{
+ const M=sorted(),n=nTours(),q=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const rows=[['Ordre','Nom','Téléphone','Parts',...Array.from({length:n},(_,i)=>'Tour '+(i+1)),'Total payé ('+(CUR()==='EUR'?'€':'F CFA')+')']];
+ M.forEach(x=>{let t=0;const p=Array.from({length:n},(_,i)=>{const v=st.pay[x.id+'|'+(i+1)]||0;t+=v;return v||''});rows.push([x.ordre,x.nom,x.tel,x.part,...p,t])});
+ download(slug(st.t.nom)+'-cahier.csv','﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv');
+ ioMsg('Fichier Excel (.csv) créé.','ok');
+};
+$('backup').onclick=()=>{download(slug(st.t.nom)+'-sauvegarde-'+ymd(new Date())+'.json',JSON.stringify({app:'cahier-tontine',v:1,data:st}),'application/json');ioMsg('Sauvegarde créée. Gardez ce fichier en lieu sûr.','ok')};
+$('restoreBtn').onclick=()=>$('restore').click();
+$('restore').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const j=JSON.parse(await f.text());const d=j.data||j;if(!d.t||!Array.isArray(d.m))throw 0;snap();st=d;render();ioMsg('Sauvegarde restaurée : '+d.m.length+' membres.','ok')}
+ catch(err){ioMsg("Ce fichier n'est pas une sauvegarde du Cahier de Tontine.",'err')}});
+
+/* ---------- Lecteurs de fichiers intégrés (hors ligne) ---------- */
+async function unzip(buf){
+ const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder();
+ let e=-1;for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error('Fichier abîmé ou format non reconnu.');
+ const cnt=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};
+ for(let k=0;k<cnt;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const name=td.decode(u8.subarray(p+46,p+46+nl));
+  const start=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+  files[name]={method,data:u8.subarray(start,start+csize)};p+=46+nl+xl+cl;
+ }
+ return {has:n=>!!files[n],async text(n){const f=files[n];if(!f)return null;
+  if(f.method===0)return td.decode(f.data);
+  const s=new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return td.decode(await new Response(s).arrayBuffer())}};
+}
+const xml=s=>new DOMParser().parseFromString(s,'application/xml');
+const tags=(el,n)=>[...el.getElementsByTagName(n)];
+function colIdx(ref){const m=/^([A-Z]+)/.exec(ref||'');if(!m)return -1;let n=0;for(const ch of m[1])n=n*26+ch.charCodeAt(0)-64;return n-1}
+async function readXlsx(buf){
+ const z=await unzip(buf);
+ const sst=z.has('xl/sharedStrings.xml')?tags(xml(await z.text('xl/sharedStrings.xml')),'si').map(si=>tags(si,'t').filter(t=>t.parentNode.nodeName!=='rPh').map(t=>t.textContent).join('')):[];
+ const dateStyles=new Set();
+ if(z.has('xl/styles.xml')){const sx=xml(await z.text('xl/styles.xml'));const custom={};
+  tags(sx,'numFmt').forEach(n=>custom[n.getAttribute('numFmtId')]=n.getAttribute('formatCode')||'');
+  const xfs=sx.getElementsByTagName('cellXfs')[0];
+  if(xfs)tags(xfs,'xf').forEach((x,i)=>{const id=+x.getAttribute('numFmtId');const code=(custom[id]||'').replace(/"[^"]*"|\[[^\]]*\]|\\./g,'');
+   if((id>=14&&id<=22)||(id>=45&&id<=47)||/[dy]|m{3,}/i.test(code))dateStyles.add(String(i))})}
+ const wb=xml(await z.text('xl/workbook.xml'));
+ const rels={};if(z.has('xl/_rels/workbook.xml.rels'))tags(xml(await z.text('xl/_rels/workbook.xml.rels')),'Relationship').forEach(r=>rels[r.getAttribute('Id')]=r.getAttribute('Target'));
+ const out=[];
+ for(const s of tags(wb,'sheet')){
+  const rid=s.getAttribute('r:id')||[...s.attributes].find(a=>a.name.endsWith(':id'))?.value;
+  let tgt=rels[rid]||'';tgt=tgt.startsWith('/')?tgt.slice(1):'xl/'+tgt.replace(/^\.\//,'');
+  if(!z.has(tgt))continue;
+  const doc=xml(await z.text(tgt));const rows=[];
+  tags(doc,'row').forEach(r=>{const ri=(+r.getAttribute('r')||rows.length+1)-1;const row=rows[ri]=[];
+   tags(r,'c').forEach((c,ci)=>{let idx=colIdx(c.getAttribute('r'));if(idx<0)idx=ci;const t=c.getAttribute('t');const v=c.getElementsByTagName('v')[0]?.textContent;let val='';
+    if(t==='s')val=sst[+v]??'';else if(t==='inlineStr')val=tags(c,'t').map(x=>x.textContent).join('');else if(t==='str'||t==='e')val=v??'';else if(t==='b')val=v==='1'?'VRAI':'FAUX';
+    else if(v!=null&&v!==''){const num=+v;if(dateStyles.has(c.getAttribute('s')||'0')&&num>1&&num<80000){const d=new Date(Math.round((num-25569)*864e5));val=new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())}else val=num}
+    row[idx]=typeof val==='string'?val.trim():val})});
+  out.push({name:s.getAttribute('name')||'Feuille',rows:Array.from(rows,r=>Array.from(r||[],v=>v??''))});
+ }
+ return out;
+}
+function paraText(p){let s='';const walk=n=>{for(const ch of n.childNodes){const nm=ch.nodeName;if(nm==='w:t')s+=ch.textContent;else if(nm==='w:tab')s+='\t';else if(nm==='w:br')s+=' ';else if(ch.nodeType===1&&nm!=='w:tbl')walk(ch)}};walk(p);return s}
+async function readDocx(buf){
+ const z=await unzip(buf);const doc=xml(await z.text('word/document.xml'));
+ const tbls=tags(doc,'w:tbl').filter(t=>{let p=t.parentNode;while(p&&p.nodeName!=='w:tbl')p=p.parentNode;return !p});
+ const ttl=tags(doc,'w:p').map(paraText).find(x=>/tontine/i.test(x))||'';
+ const out=tbls.map((t,i)=>({name:'Tableau '+(i+1),title:ttl,rows:[...t.childNodes].filter(n=>n.nodeName==='w:tr').map(tr=>[...tr.childNodes].filter(n=>n.nodeName==='w:tc').map(tc=>tags(tc,'w:p').map(paraText).join(' ').replace(/\s+/g,' ').trim()))}));
+ if(out.length)return out;
+ const lines=tags(doc,'w:p').map(paraText).map(s=>s.trim()).filter(Boolean);
+ return [{name:'Texte',rows:lines.map(splitLine)}];
+}
+const splitLine=l=>l.split(/\t|;|\s+[-–|:]\s+|,\s*/).map(s=>s.trim());
+function readCsv(text){
+ const first=text.split(/\r?\n/).find(l=>l.trim())||'';
+ const d=[';','\t',','].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const rows=[];let row=[],f='',q=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];
+  if(q){if(ch==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+  else if(ch==='"')q=true;else if(ch===d){row.push(f.trim());f=''}else if(ch==='\n'){row.push(f.trim());rows.push(row);row=[];f=''}else if(ch!=='\r')f+=ch}
+ if(f||row.length){row.push(f.trim());rows.push(row)}
+ return [{name:'CSV',rows:rows.map(r=>r.map(v=>/^-?\d+([.,]\d+)?$/.test(v)?+v.replace(',','.'):v))}];
+}
+function decodeText(buf){let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\ufffd'))t=new TextDecoder('windows-1252').decode(buf);return t.replace(/^﻿/,'')}
+
+/* ---------- Import ---------- */
+const FIELDS={ignore:'Ne pas importer',nom:'Nom du membre',prenom:'Prénom',tel:'Téléphone',ordre:'Ordre de passage',part:'Nombre de parts',montant:'Montant de cotisation',notes:'Remarques',seance:'Paiement d\'un tour'};
+const MONTHS=['janv','fevr','mars','avr','mai','juin','juil','aout','sept','oct','nov','dec','jan','feb','apr','may','jun','jul','aug','sep'];
+const isPhone=v=>String(v).replace(/\D/g,'').length>=7;
+function guess(h,vals){
+ if(h instanceof Date)return 'seance';
+ const n=norm(h);
+ if(!n){const f=vals.filter(v=>v!=='');return f.length&&f.every(isPhone)?'tel':'ignore'}
+ if(/^(n°|no|n|#|num)\.?$/.test(n)||/ordre|rang|position|passage/.test(n)||/^tour$/.test(n))return 'ordre';
+ if(/^numero/.test(n))return vals.some(isPhone)?'tel':'ordre';
+ if(/prenom/.test(n))return 'prenom';
+ if(/tel|phone|portable|mobile|contact|whatsapp|wave|orange/.test(n))return 'tel';
+ if(/\bnom\b|^nom|name|membre|participant|adherent|cotisant/.test(n))return 'nom';
+ if(/^part|nb.*part|mains?$/.test(n))return 'part';
+ if(/obs|remarque|note|comment/.test(n))return 'notes';
+ if(/\d/.test(n)||/seance|tour|semaine|sem|mois|versement/.test(n)||MONTHS.some(m=>n.startsWith(m)))return 'seance';
+ if(/montant|cotisation|mise|somme|cotis/.test(n))return 'montant';
+ return 'ignore';
+}
+const KW=/nom|name|membre|prenom|tel|phone|ordre|rang|montant|cotis|tour|seance|part|mois/;
+function headerRow(rows){
+ let best=-1,bs=0;
+ rows.slice(0,12).forEach((r,i)=>{const s=r.filter(c=>typeof c==='string'&&c.length<40&&KW.test(norm(c))).length;if(s>bs){bs=s;best=i}});
+ return best>=0?best:Math.max(0,rows.findIndex(r=>r.filter(c=>c!=='').length>=2));
+}
+const mult=(v,full)=>Number.isInteger(v)&&v<=5&&full>=20*v?full*v:v;
+function payVal(v,x){
+ if(v===''||v==null)return 0;
+ const full=due(x)||1;
+ if(v instanceof Date)return full;
+ if(typeof v==='number')return v<=0?0:mult(v,full);
+ const n=norm(v);
+ if(/^(non|no|0|-|—|abs|absent|r|retard|faux)$/.test(n))return 0;
+ const num=+n.replace(/[\s  .]|f?cfa|euros?|€|f$/g,'').replace(',','.');
+ if(/\d/.test(n)&&!isNaN(num))return num<=0?0:mult(num,full);
+ if(/^(x|ok|oui|yes|paye|payee|p|v|✓|✔|vrai|true|regle|reglee|recu)/.test(n))return full;
+ return 0;
+}
+const show=v=>v instanceof Date?v.toLocaleDateString('fr-FR'):String(v);
+let imp=null;
+
+$('file').addEventListener('change',e=>{if(e.target.files[0])readFile(e.target.files[0]);e.target.value=''});
+const drop=$('drop');
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)readFile(f)});
+
+async function readFile(f){
+ const ext=f.name.split('.').pop().toLowerCase();
+ const zone=$('mapZone');zone.innerHTML='<div class="msg">Lecture de '+esc(f.name)+'…</div>';
+ try{
+  const buf=await f.arrayBuffer();let tables;
+  const zip=new Uint8Array(buf.slice(0,2));const isZip=zip[0]===0x50&&zip[1]===0x4b;
+  if(ext==='xls'||ext==='doc'||(!isZip&&(ext==='xlsx'||ext==='docx')&&new Uint8Array(buf.slice(0,1))[0]===0xd0))
+   throw new Error('Ancien format .'+ext+' : ouvrez-le dans '+(ext.startsWith('x')?'Excel':'Word')+' et enregistrez-le en .'+(ext.startsWith('x')?'xlsx':'docx')+', puis réessayez.');
+  if(isZip){const z0=await unzip(buf);tables=z0.has('word/document.xml')?await readDocx(buf):z0.has('xl/workbook.xml')?await readXlsx(buf):null;if(!tables)throw new Error('Ce fichier ne ressemble ni à un Excel ni à un Word.')}
+  else{const txt=decodeText(buf);tables=ext==='txt'&&!/[;\t]/.test(txt.split('\n')[0])?[{name:'Texte',rows:txt.split(/\r?\n/).filter(l=>l.trim()).map(splitLine)}]:readCsv(txt)}
+  tables.forEach(t=>t.rows=t.rows.filter(r=>r.some(c=>String(c).trim()!=='')));
+  tables=tables.filter(t=>t.rows.length);
+  if(!tables.length)throw new Error('Aucune donnée trouvée dans ce fichier.');
+  tables.sort((a,b)=>b.rows.length-a.rows.length);
+  imp={file:f.name,tables,ti:0};prepare();
+ }catch(err){zone.innerHTML='<div class="msg err">'+esc(err.message||'Lecture impossible.')+'</div>'}
+}
+function prepare(){
+ const t=imp.tables[imp.ti];const hi=headerRow(t.rows);
+ const head=t.rows[hi]||[];const width=Math.max(...t.rows.map(r=>r.length));
+ imp.title=(t.title||'').trim()||t.rows.slice(0,hi).map(r=>r.filter(v=>v!=='').map(show).join(' ')).find(s=>/tontine/i.test(s))||'';
+ imp.data=t.rows.slice(hi+1);
+ imp.cols=[];let sn=0;
+ for(let c=0;c<width;c++){
+  const vals=imp.data.map(r=>r[c]??'');if((head[c]??'')===''&&vals.every(v=>v===''))continue;
+  const g=guess(head[c]??'',vals);imp.cols.push({c,h:head[c]??'',ex:vals.filter(v=>v!=='').slice(0,3),f:g,s:g==='seance'?++sn:0});
+ }
+ if(!imp.cols.some(k=>k.f==='nom'||k.f==='prenom')){const k=imp.cols.find(k=>k.f==='ignore'&&k.ex.some(v=>typeof v==='string'&&/[a-z]/i.test(v)&&!isPhone(v)));if(k)k.f='nom'}
+ drawMap();
+}
+function drawMap(){
+ const z=$('mapZone');
+ const sheetSel=imp.tables.length>1?`<label>Feuille ou tableau<select id="ti">${imp.tables.map((t,i)=>`<option value="${i}" ${i===imp.ti?'selected':''}>${esc(t.name)} (${t.rows.length} lignes)</option>`).join('')}</select></label>`:'';
+ z.innerHTML=`<div class="map"><h3 style="font-size:19px;overflow-wrap:anywhere">${esc(imp.file)}</h3><p class="hint">${imp.data.length} lignes trouvées. Vérifiez où va chaque colonne.</p>${sheetSel}
+ <div class="scroll"><table><thead><tr><th>Colonne du fichier</th><th>Va dans</th></tr></thead><tbody>${imp.cols.map((k,i)=>`<tr><td><b>${esc(show(k.h)||'(sans titre)')}</b><div class="ex">${k.ex.map(v=>esc(show(v))).join(' · ')}</div></td>
+ <td><select data-i="${i}">${Object.entries(FIELDS).map(([v,l])=>`<option value="${v}" ${k.f===v?'selected':''}>${l}${v==='seance'&&k.f==='seance'?' '+k.s:''}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+ <div id="prev"></div>
+ <div class="form" style="margin-top:14px"><label>Mode<select id="mode"><option value="merge">Ajouter et mettre à jour (même nom)</option><option value="replace">Remplacer tout le cahier</option></select></label></div>
+ <div class="actions"><button class="primary" id="doImp">Importer dans le cahier</button><button id="cancelImp">Annuler</button></div></div>`;
+ z.querySelectorAll('select[data-i]').forEach(s=>s.onchange=()=>{imp.cols[+s.dataset.i].f=s.value;let n=0;imp.cols.forEach(k=>k.s=k.f==='seance'?++n:0);drawMap()});
+ if($('ti'))$('ti').onchange=e=>{imp.ti=+e.target.value;prepare()};
+ $('cancelImp').onclick=()=>{imp=null;z.innerHTML=''};
+ $('doImp').onclick=apply;
+ const all=build(),rows=all.slice(0,5);const ns=imp.cols.filter(k=>k.f==='seance').length;
+ $('prev').innerHTML=rows.length?`<p class="hint" style="margin:14px 0 6px">Aperçu dans l'outil (${all.length} membres)</p><div class="scroll"><table class="prev"><thead><tr><th>Ordre</th><th>Nom</th><th>Téléphone</th><th>Parts</th><th>Tours payés</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.ordre??'auto')}</td><td>${esc(r.nom)}</td><td>${esc(r.tel)}</td><td>${esc(r.part)}</td><td>${r.raw.filter(v=>v!==''&&!/^(non|0|-)$/i.test(String(v))).length}/${ns}</td></tr>`).join('')}</tbody></table></div>`:'<div class="msg err">Choisissez au moins la colonne « Nom du membre ».</div>';
+}
+function build(){
+ const get=(r,f)=>imp.cols.filter(k=>k.f===f).map(k=>r[k.c]??'').filter(v=>v!=='');
+ return imp.data.map(r=>{
+  const nom=[...get(r,'prenom'),...get(r,'nom')].map(show).join(' ').replace(/\s+/g,' ').trim();
+  const o=parseInt(get(r,'ordre')[0]);const p=parseFloat(String(get(r,'part')[0]??'').replace(',','.'));
+  const mt=get(r,'montant')[0];
+  return {nom,tel:show(get(r,'tel')[0]??''),ordre:isNaN(o)?null:o,part:isNaN(p)||p<=0?1:p,montant:typeof mt==='number'?mt:+String(mt??'').replace(/[^\d,.]/g,'').replace(',','.')||0,notes:get(r,'notes').map(show).join(' '),
+   raw:imp.cols.filter(k=>k.f==='seance').map(k=>r[k.c]??'')};
+ }).filter(r=>r.nom&&!/^(total|sous.?total|somme)/.test(norm(r.nom)));
+}
+function apply(){
+ const rows=build();if(!rows.length)return;
+ snap();
+ const mode=$('mode').value;
+ if(mode==='replace'){st.m=[];st.pay={};st.manual=null}
+ const ms=rows.map(r=>r.montant).filter(Boolean);
+ if(ms.length&&(!st.t.montant||mode==='replace')){const cnt={};ms.forEach(v=>cnt[v]=(cnt[v]||0)+1);st.t.montant=+Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0]}
+ if(imp.title&&mode==='replace')st.t.nom=imp.title.slice(0,60);
+ const sc=imp.cols.filter(k=>k.f==='seance');
+ if(mode==='replace'&&sc[0]&&sc[0].h instanceof Date){st.t.debut=ymd(sc[0].h);if(sc[1]&&sc[1].h instanceof Date){const g=(sc[1].h-sc[0].h)/864e5;st.t.freq=g>20?30:g>10?14:7}}
+ let added=0,updated=0,paid=0;
+ rows.forEach(r=>{
+  let x=st.m.find(m=>norm(m.nom)===norm(r.nom));
+  if(x){updated++;if(r.tel)x.tel=r.tel;if(r.ordre)x.ordre=r.ordre;x.part=r.part;if(r.notes)x.notes=r.notes}
+  else{x={id:uid(),nom:r.nom,tel:r.tel,ordre:r.ordre||(st.m.length+1),part:r.part,notes:r.notes};st.m.push(x);added++}
+  r.raw.forEach((v,i)=>{const a=payVal(v,x);if(a){st.pay[x.id+'|'+(i+1)]=a;paid++}});
+ });
+ renum();
+ $('mapZone').innerHTML=`<div class="msg ok">Import réussi : ${added} membre${added>1?'s':''} ajouté${added>1?'s':''}, ${updated} mis à jour, ${paid} paiement${paid>1?'s':''} reporté${paid>1?'s':''} dans le cahier.</div>`;
+ imp=null;render();
+}
+window.__test={readFile,get st(){return st},apply:()=>apply()};
+render();
+}
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+<script>
+{
+ const bar=document.getElementById('installBar'),txt=document.getElementById('installTxt'),btn=document.getElementById('installBtn'),apk=document.getElementById('apkLink');
+ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+ let deferred=null;
+ if(!standalone&&!window.Android){
+  bar.hidden=false;
+  if(ios)txt.textContent="Pour installer sur iPhone : touchez Partager (dans Edge ou Chrome : touchez d'abord ⋯), puis « Sur l'écran d'accueil ».";
+  else if(android){txt.textContent="Installez le Cahier de Tontine sur ce téléphone.";apk.hidden=false}
+  else txt.textContent="Pour installer sur l'ordinateur : cliquez sur « Installer l'application », ou dans Edge : menu ⋯ › Applications › Installer ce site en tant qu'application.";
+ }
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;btn.hidden=false;if(!android)txt.textContent="Installez le Cahier de Tontine sur cet appareil, il s'ouvrira comme une application, même sans connexion."});
+ btn.onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;btn.hidden=true};
+ addEventListener('appinstalled',()=>{bar.hidden=true});
+}
+</script>
+</body>
+</html>
