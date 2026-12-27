@@ -88,6 +88,24 @@ label input,label select{margin-top:4px}
 .install .wrap{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 .install span{font-size:15px}
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border-radius:10px;background:var(--gold);color:#1d1400;font-weight:600;font-size:15px;text-decoration:none}
+.plan th,.plan td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top;font-size:15px}
+.plan th{font-weight:600;color:var(--mute);background:var(--soft);white-space:nowrap}
+.plan td.mo{white-space:nowrap;font-weight:600}
+.plan tr.cur td.mo{background:var(--gold);color:#1d1400}
+.plan .box{display:grid;gap:5px;min-width:150px}
+.chip{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;min-height:34px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600;text-align:left;color:var(--ink);cursor:default}
+.chip small{color:var(--mute);font-weight:400;white-space:nowrap}
+.chip.fix{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.chip.free{border-style:dashed;color:var(--mute);font-weight:400}
+.editing .chip{cursor:pointer;min-height:44px}
+.editing .chip.sel{outline:3px solid var(--green)}
+.go{min-height:40px;padding:6px 10px;margin-top:6px;font-size:14px}
+.two.wide{grid-template-columns:minmax(0,1fr)}.two.wide #importPanel{order:2}
+.wide .mem td:nth-child(2){min-width:170px}.wide .mem .hide{min-width:120px}
+@media(max-width:640px){.wide .mem thead{display:none}.wide .mem tr{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:6px;padding:10px 8px;border-bottom:1px solid var(--line);align-items:center}.wide .mem td{display:block;border:0;padding:0;width:auto}.wide .mem .o,.wide .mem .hide{display:none}.wide .mem td:nth-child(2){min-width:0;grid-column:1}.wide .mem .a{grid-column:2}.wide .mem td:last-child{grid-row:1;grid-column:3}.wide .mem .w{grid-column:1;grid-row:2}.wide .mem .tot{grid-column:2/4;grid-row:2}}
+.mem .w{min-width:150px}
+@media(max-width:640px){.plan thead{display:none}.plan tr{display:grid;gap:5px;padding:10px;border-bottom:1px solid var(--line)}.plan td{display:block;border:0;padding:0}.plan tr.cur td.mo{padding:4px 10px;border-radius:8px}}
+.mem .a{width:110px}
 </style>
 </head>
 <body>
@@ -105,6 +123,26 @@ label input,label select{margin-top:4px}
   <div class="stats" id="stats"></div>
  </div>
 </header>
+
+<section class="band" id="hello" style="padding-bottom:0" hidden>
+ <div class="wrap"><div class="panel">
+  <h2>Vous avez déjà une tontine ?</h2>
+  <p class="hint">Choisissez votre fichier de sauvegarde (.json) : tous les noms, les montants et le planning se chargent. Vos données restent sur cet appareil. Ce que vous voyez en dessous est un exemple.</p>
+  <button class="primary" id="loadMine">Charger ma tontine</button>
+ </div></div>
+</section>
+
+<section class="band" id="planSec" hidden>
+ <div class="wrap">
+  <div class="ghead">
+   <h2>Qui reçoit, et quel mois</h2>
+   <div class="btns"><button id="editPlan"></button><button id="redraw">Refaire le tirage au sort</button><button id="exportPlan">Exporter le planning</button></div>
+  </div>
+  <p class="hint" id="planHint"></p>
+  <div id="planMsg" role="status"></div>
+  <div class="scroll" style="margin-top:12px"><table class="plan" id="plan"></table></div>
+ </div>
+</section>
 
 <section class="band">
  <div class="wrap">
@@ -146,14 +184,21 @@ label input,label select{margin-top:4px}
     <label><span id="lMontant">Cotisation par part (€)</span><input id="sMontant" type="number" min="0" step="any"></label>
     <label>Fréquence<select id="sFreq"><option value="7">Chaque semaine</option><option value="14">Chaque quinzaine</option><option value="30">Chaque mois</option></select></label>
     <label>Premier tour le<input id="sDebut" type="date"></label>
+    <label>Organisation des tours<select id="sCols"><option value="0">Un bénéficiaire par tour</option><option value="1">1 colonne par tour</option><option value="2">2 colonnes par tour</option><option value="3">3 colonnes par tour</option><option value="4">4 colonnes par tour</option></select></label>
+    <label>Durée maximale (mois)<input id="sMaxi" type="number" min="1" step="1"></label>
+    <label>Frais de gestion par personne<input id="sFrais" type="number" min="0" step="any"></label>
+    <label>Administrateur<input id="sAdmin"></label>
    </div>
-   <div class="scroll"><table class="mem" id="mem"></table></div>
+   <h3 style="font-size:19px;margin-top:18px">Ajouter ou retirer un cotisant</h3>
+   <p class="hint" style="margin:6px 0 0">Pour retirer quelqu'un, touchez ✕ à côté de son nom. <span id="nbM"></span>.</p>
    <form class="form" id="add">
     <label>Nouveau membre<input id="aNom" placeholder="Prénom et nom" required></label>
     <label>Téléphone<input id="aTel" inputmode="tel"></label>
-    <label>Parts<input id="aPart" type="number" min="0.5" step="0.5" value="1"></label>
-    <button class="primary" style="align-self:end">Ajouter</button>
+    <label><span id="lPart">Parts</span><input id="aPart" type="number" min="0.05" step="any" value="1"></label>
+    <button class="primary" style="align-self:end">Ajouter ce cotisant</button>
    </form>
+   <div class="scroll"><table class="mem" id="mem"></table></div>
+   <div id="memMsg" role="status"></div>
    <div class="actions"><button id="reset">Recharger l'exemple</button><button id="clear">Tout vider</button></div>
    <div id="confirm"></div>
   </div>
@@ -188,7 +233,98 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const snap=()=>{hist.push(JSON.stringify(st));if(hist.length>30)hist.shift()};
 
 const sorted=()=>[...st.m].sort((a,b)=>(a.ordre||999)-(b.ordre||999));
-const nTours=()=>Math.max(st.m.length,1);
+const planOn=()=>+st.t.cols>0&&Array.isArray(st.plan);
+const nTours=()=>planOn()?Math.max(st.plan.length,1):Math.max(st.m.length,1);
+const r2=v=>Math.round(v*100)/100;
+const cap=()=>r2(+st.t.cols*(+st.t.montant||0));
+const byId=id=>st.m.find(m=>m.id===id);
+/* mois = liste de colonnes ; colonne = liste de {m:membre, v:montant} */
+const people=mo=>{const o={};(mo||[]).flat().forEach(c=>o[c.m]=r2((o[c.m]||0)+c.v));return o};
+const sum=o=>r2(Object.values(o).reduce((a,b)=>a+b,0));
+function pack(o){
+ const full=+st.t.montant,cols=Array.from({length:+st.t.cols},()=>[]);let c=0,left=full;
+ const E=Object.entries(o).sort((a,b)=>b[1]-a[1]),bits=[];E.forEach(([m,v])=>{while(v>=full-.004){bits.push([m,full]);v=r2(v-full)}});
+ bits.push(...E.map(([m,v])=>[m,r2(v%full)]).filter(e=>e[1]>.004&&full-e[1]>.004).sort((a,b)=>b[1]-a[1]));
+ bits.forEach(([m,v])=>{while(v>.004&&c<cols.length){const t=Math.min(v,left);cols[c].push({m,v:r2(t)});v=r2(v-t);left=r2(left-t);if(left<.005){c++;left=full}}});
+ return cols;
+}
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+/* plus bas niveau de la caisse, si chacun reçoit sa cotisation x le nombre de mois */
+function lowest(mo,n,tot){let c=0,l=0;mo.forEach(o=>{c+=tot-sum(o)*n;if(c<l)l=c});return r2(l)}
+const total=()=>r2(st.m.reduce((a,x)=>a+due(x),0));
+const maxi=()=>+st.t.maxi||23;
+/* Après un ajout, un retrait ou un changement de montant : on garde l'ordre et on replace seulement ce qui change */
+function sync(){
+ const C=cap(),n=Math.max(1,Math.ceil(r2(total()/C)-1e-9)),was=JSON.stringify(st.plan);
+ st.fix=Object.fromEntries(Object.entries(st.fix||{}).filter(([id,k])=>byId(id)&&k<=n));
+ const mo=st.plan.map(people),seen={};mo.forEach(o=>Object.entries(o).forEach(([id,v])=>seen[id]=r2((seen[id]||0)+v)));
+ mo.forEach(o=>Object.keys(o).forEach(id=>{const x=byId(id);if(!x||Math.abs(seen[id]-due(x))>.01)delete o[id]}));
+ while(mo.length<n)mo.push({});
+ const lost=mo.splice(n).flatMap(o=>Object.keys(o));
+ const wait=st.m.filter(x=>due(x)>0&&!mo.some(o=>o[x.id])).sort((a,b)=>due(b)-due(a));
+ for(const x of wait){
+  const f=(st.fix||{})[x.id],c=[];mo.forEach((o,i)=>{const r=r2(C-sum(o));if(r>=due(x)-.004&&(!f||f===i+1))c.push([r,i])});
+  if(!c.length){const ok=draw();return ok?'Le tirage a été refait, car les montants ne rentraient plus dans les places libres. Les mois choisis sont gardés.':'Le tirage a été refait. Certaines personnes sont partagées sur deux mois.'}
+  c.sort((a,b)=>a[0]-b[0]);mo[c[0][1]][x.id]=due(x);
+ }
+ st.plan=mo.map(pack);
+ if(lowest(mo,n,total())<0&&cur()===1){const keep=st.plan;draw();if(lowest(st.plan.map(people),n,total())<=lowest(mo,n,total()))st.plan=keep;else return 'Le tirage a été refait pour que la caisse suffise à payer chaque mois. Les mois choisis sont gardés.'}
+ return 'Les autres personnes gardent leur mois.';
+}
+function need(){for(let c=+st.t.cols;c<=20;c++)if(Math.ceil(r2(total()/(c*st.t.montant))-1e-9)<=maxi())return c;return 20}
+function draw(){
+ const C=cap(),tot=r2(st.m.reduce((a,x)=>a+due(x),0));if(!C||!tot){st.plan=[];return true}
+ const n=Math.ceil(r2(tot/C)-1e-9),pin={};
+ /* les tours déjà passés et les mois choisis ne bougent pas */
+ if(planOn())st.plan.slice(0,Math.max(0,cur()-1)).forEach((mo,i)=>Object.keys(people(mo)).forEach(id=>pin[id]=i+1));
+ Object.entries(st.fix||{}).forEach(([id,k])=>{if(!pin[id])pin[id]=k});
+ const M=st.m.filter(x=>due(x)>0),holes=r2(C*n-tot)>.004;let best=null,bs=-1e18,got=0;
+ for(let t=0;t<4000;t++){
+  const mo=Array.from({length:n},()=>({})),room=Array(n).fill(C);let ok=true;
+  const put=(x,i)=>{if(i<0||i>=n||room[i]<due(x)-.004)return false;mo[i][x.id]=due(x);room[i]=r2(room[i]-due(x));return true};
+  M.filter(x=>pin[x.id]).forEach(x=>{if(!put(x,pin[x.id]-1))ok=false});if(!ok)break;
+  for(const x of shuffle(M.filter(x=>!pin[x.id])).sort((a,b)=>due(b)-due(a))){
+   const c=[];room.forEach((r,i)=>{if(r>=due(x)-.004)c.push(i)});if(!c.length){ok=false;break}
+   put(x,c[Math.floor(Math.random()*c.length)]);
+  }
+  if(!ok)continue;
+  if(!holes){st.plan=mo.map(pack);return true}
+  const free=[];mo.forEach((_,i)=>{if(!Object.values(pin).includes(i+1))free.push(i)});
+  const so=free.map(i=>mo[i]).sort((a,b)=>sum(a)-sum(b));free.forEach((i,j)=>mo[i]=so[j]);
+  const v=lowest(mo,n,tot);if(v>bs){bs=v;best=mo}if(++got>=150||bs>=0)break;
+ }
+ if(best){st.plan=best.map(pack);return true}
+ /* secours : remplir les mois à la suite, quitte à partager une personne sur deux mois */
+ const list=[...M.filter(x=>pin[x.id]).sort((a,b)=>pin[a.id]-pin[b.id]),...shuffle(M.filter(x=>!pin[x.id]))];
+ const mo=Array.from({length:n},()=>({}));let i=0,left=C;
+ list.forEach(x=>{let v=due(x);while(v>.004){const t=Math.min(v,left);mo[i][x.id]=r2((mo[i][x.id]||0)+t);v=r2(v-t);left=r2(left-t);if(left<.005&&i<n-1){i++;left=C}}});
+ st.plan=mo.map(pack);return false;
+}
+/* Déplacer une personne : on échange avec des personnes du mois visé pour le même montant */
+function subsets(ids,o){const out=[];for(let b=0;b<1<<ids.length;b++){const g=ids.filter((_,i)=>b>>i&1);out.push([g,r2(g.reduce((a,id)=>a+o[id],0))])}return out}
+function moveTo(id,k,test){
+ const a=st.plan.findIndex(mo=>people(mo)[id]);if(a<0||!st.plan[k-1])return 'Refaites d\'abord le tirage au sort.';
+ if(a===k-1){st.fix={...st.fix,[id]:k};return ''}
+ const A=people(st.plan[a]),B=people(st.plan[k-1]);if(B[id]){A[id]=r2(A[id]);}
+ const fx=st.fix||{},C=cap(),room=r2(C-sum(B)),roomA=r2(C-sum(A));
+ const S=subsets(Object.keys(A).filter(i=>i!==id&&!fx[i]).slice(0,12),A).map(([g,v])=>[[id,...g],r2(v+A[id])]).sort((x,y)=>x[1]-y[1]||x[0].length-y[0].length);
+ const T=subsets(Object.keys(B).filter(i=>i!==id&&!fx[i]).slice(0,12),B).sort((x,y)=>x[0].length-y[0].length);
+ for(const [g,v] of S)for(const [h,w] of T){
+  if(v-w>room+.004||w-v>roomA+.004)continue;
+  g.forEach(i=>{B[i]=r2((B[i]||0)+A[i]);delete A[i]});h.forEach(i=>{const q=B[i];delete B[i];A[i]=r2((A[i]||0)+q)});
+  st.plan[a]=pack(A);st.plan[k-1]=pack(B);st.fix={...st.fix,[id]:k};
+  return '';
+ }
+ if(test)return 'x';
+ const keep=JSON.stringify([st.plan,st.fix||{}]),okm=[];
+ st.plan.forEach((_,i)=>{if(i===a)return;if(!moveTo(id,i+1,true))okm.push(monthName(i+1));[st.plan,st.fix]=JSON.parse(keep)});
+ return 'Aucun échange de même montant n\'est possible avec ce mois. '+(okm.length?'Mois possibles : '+okm.join(', ')+'.':'Remettez d\'abord une autre personne « Au sort ».');
+}
+function planIssue(){
+ const o={};st.plan.flat(2).forEach(c=>o[c.m]=r2((o[c.m]||0)+c.v));
+ const bad=st.m.filter(x=>Math.abs((o[x.id]||0)-due(x))>.01).length+Object.keys(o).filter(i=>!byId(i)).length;
+ return bad?'La liste des membres ou des montants a changé. Refaites le tirage au sort pour mettre le planning à jour.':'';
+}
 function autoTour(){
  const d0=new Date(st.t.debut+'T00:00:00'),now=new Date(ymd(new Date())+'T00:00:00');
  if(isNaN(d0))return 1;
@@ -196,6 +332,7 @@ function autoTour(){
  else k=Math.floor((now-d0)/864e5/st.t.freq)+1;
  return Math.min(Math.max(k,1),nTours());
 }
+const monthName=s=>{const d=new Date(st.t.debut+'T00:00:00');if(isNaN(d))return 'Tour '+s;if(+st.t.freq!==30)return tourDate(s);d.setDate(1);d.setMonth(d.getMonth()+s-1);return d.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})};
 const cur=()=>Math.min(Math.max(st.manual||autoTour(),1),nTours());
 function tourDate(s){
  const d=new Date(st.t.debut+'T00:00:00');if(isNaN(d))return '';
@@ -204,41 +341,65 @@ function tourDate(s){
 }
 const due=x=>(+st.t.montant||0)*(+x.part||1);
 
+let edit=false,sel=null;
+const after=(txt)=>{if(!planOn())return;const m=sync();$('planMsg').innerHTML=`<div class="msg ok">${esc(txt)} ${esc(m)} La tontine dure ${nTours()} mois, et les ${st.t.cols} colonnes ont la même durée.</div>`};
+const net=x=>Math.max(0,due(x)*nTours()-(+st.t.frais||0));
+function renderPlan(){
+ const on=planOn();$('planSec').hidden=!on;if(!on)return;
+ const full=+st.t.montant,c=cur(),n=nTours(),adm=st.t.admin||'administrateur',iss=planIssue(),exp=r2(st.m.reduce((a,x)=>a+due(x),0));
+ const lack=r2(cap()*n-exp),reste=r2(cap()*maxi()-exp);
+ $('editPlan').textContent=edit?'Terminer les modifications':"Modifier l'ordre ("+adm+')';$('editPlan').className=edit?'primary':'';
+ $('planHint').textContent=edit?(sel?'Choisissez maintenant le mois de '+(byId(sel)?.nom||'')+'. Les échanges gardent chaque case à '+F(full)+'.':'Touchez le nom de la personne à déplacer.'):`${n} mois, ${st.t.cols} colonne${st.t.cols>1?'s':''} de ${F(full)}. Chaque personne reçoit sa cotisation mensuelle × ${n}, moins ${F(+st.t.frais||0)} de frais.${reste>0?` Il reste ${F(reste)} de cotisations par mois à prendre avant d'atteindre ${maxi()} mois.`:''}`;
+ if(iss)$('planMsg').innerHTML='<div class="msg err">'+esc(iss)+'</div>';
+ else if(lack>.01&&!$('planMsg').innerHTML)$('planMsg').innerHTML='<div class="msg">Il manque '+F(lack)+' de cotisations par mois pour remplir toutes les cases.</div>';
+ if(n>maxi())$('planMsg').innerHTML+=`<div class="msg err">Tout le monde ne rentre pas dans la durée prévue : il faut ${n} mois au lieu de ${maxi()}. Avec ${need()} colonnes, cela rentre. Changez « Organisation des tours » dans les réglages.</div>`;
+ else{const lo=lowest(st.plan.map(people),n,exp);if(lo<-.01)$('planMsg').innerHTML+=`<div class="msg err">Attention : à certains mois, il manquera jusqu'à ${F(-lo)} dans la caisse pour payer tout le monde. Ajoutez un cotisant pour remplir les places libres, ou refaites le tirage.</div>`}
+ $('plan').className='plan'+(edit?' editing':'');
+ let h='<thead><tr><th>Mois</th>'+Array.from({length:+st.t.cols},(_,i)=>`<th>Colonne ${i+1}</th>`).join('')+'</tr></thead><tbody>';
+ st.plan.forEach((mo,i)=>{h+=`<tr class="${i+1===c?'cur':''}"><td class="mo">${esc(monthName(i+1))}${edit&&sel?`<br><button class="go" data-go="${i+1}">Mettre ici</button>`:''}</td>`;
+  mo.forEach(col=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+='<td><div class="box">'+col.map(k=>{const x=byId(k.m),cl=['chip',(st.fix||{})[k.m]?'fix':'',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return edit?`<button class="${cl}" data-pick="${esc(k.m)}">${t}</button>`:`<div class="${cl}">${t}</div>`}).join('')+(full-v>.004?`<div class="chip free">Libre<small>${F(full-v)}</small></div>`:'')+'</div></td>'});h+='</tr>'});
+ $('plan').innerHTML=h+'</tbody>';
+}
+let addP=null;
 function render(){
- const M=sorted(),n=nTours(),c=cur();
+ $('hello').hidden=st.t.nom!=='Tontine And Suxali';
+ const M=sorted(),n=nTours(),c=cur(),P=planOn();renderPlan();
+ const isBen=(x,i,s)=>P?!!people(st.plan[s-1])[x.id]:i===s-1;
  $('tName').textContent=st.t.nom||'Tontine';
  const freqTxt={7:'hebdomadaire',14:'par quinzaine',30:'mensuelle'}[st.t.freq]||'';
- $('tSub').textContent=`${M.length} membres · ${F(st.t.montant||0)} par part · ${freqTxt} · tour ${c} sur ${n}`;
+ $('tSub').textContent=`${M.length} membres · ${P?F(M.reduce((a,x)=>a+due(x),0))+' par mois':F(st.t.montant||0)+' par part'} · ${freqTxt} · tour ${c} sur ${n}`;
  const ben=M[c-1];
  const expected=M.reduce((s,x)=>s+due(x),0);
  const got=M.reduce((s,x)=>s+(st.pay[x.id+'|'+c]||0),0);
  let lateN=0,lateAmt=0,total=0;
  M.forEach(x=>{for(let s=1;s<=n;s++){const v=st.pay[x.id+'|'+s]||0;total+=v;if(s<c&&!v){lateN++;lateAmt+=due(x)}}});
  const pct=expected?Math.min(100,got/expected*100):0;
- $('stats').innerHTML=`
-  <div class="stat"><div class="k">Bénéficiaire du tour ${c}</div><div class="v">${esc(ben?ben.nom:'—')}</div><div class="s">${esc(ben?ben.tel:'')} ${tourDate(c)?'· '+tourDate(c):''}</div></div>
+ const pb=P?Object.entries(people(st.plan[c-1])).map(([id,v])=>`${esc(byId(id)?.nom||'?')} : ${F(Math.max(0,v*n-(+st.t.frais||0)))}`):[];
+ $('stats').innerHTML=(P?`<div class="stat"><div class="k">Reçoivent en ${esc(monthName(c))}</div><div class="s" style="font-weight:600;font-size:16px">${pb.join('<br>')||'—'}</div></div>`:`
+  <div class="stat"><div class="k">Bénéficiaire du tour ${c}</div><div class="v">${esc(ben?ben.nom:'—')}</div><div class="s">${esc(ben?ben.tel:'')} ${tourDate(c)?'· '+tourDate(c):''}</div></div>`)+`
   <div class="stat"><div class="k">Caisse du tour</div><div class="v">${F(got)}</div><div class="s">sur ${F(expected)} attendus</div><div class="meter"><i style="width:${pct}%"></i></div></div>
   <div class="stat"><div class="k">Retards (tours passés)</div><div class="v">${F(lateAmt)}</div><div class="s">${lateN} cotisation${lateN>1?'s':''} manquante${lateN>1?'s':''}</div></div>
   <div class="stat"><div class="k">Total encaissé</div><div class="v">${F(total)}</div><div class="s">depuis le premier tour</div></div>`;
  let h='<thead><tr><th class="name">Membre</th>';
- for(let s=1;s<=n;s++)h+=`<th class="${s===c?'cur':''}">T${s}<br><small>${tourDate(s)}</small></th>`;
+ for(let s=1;s<=n;s++)h+=`<th class="${s===c?'cur':''}">T${s}<br><small>${P&&+st.t.freq===30?esc(new Date(new Date(st.t.debut+'T00:00:00').getFullYear(),new Date(st.t.debut+'T00:00:00').getMonth()+s-1,1).toLocaleDateString('fr-FR',{month:'short',year:'2-digit'})):tourDate(s)}</small></th>`;
  h+='<th>Payé</th></tr></thead><tbody>';
  M.forEach((x,i)=>{
-  let sum=0;h+=`<tr><td class="name"><b>${esc(x.nom)}</b><small>${esc(x.tel)}${+x.part!==1?' · '+esc(x.part)+' parts':''}</small></td>`;
+  let sum=0;h+=`<tr><td class="name"><b>${esc(x.nom)}</b><small>${esc(x.tel)}${P?(x.tel?' · ':'')+F(due(x))+' / mois':+x.part!==1?' · '+esc(x.part)+' parts':''}</small></td>`;
   for(let s=1;s<=n;s++){const v=st.pay[x.id+'|'+s]||0;sum+=v;
-   const cls=['cell',v?'paid':(s<c?'late':''),i===s-1?'ben':''].join(' ');
-   h+=`<td><button class="${cls}" data-m="${esc(x.id)}" data-s="${s}" aria-label="${esc(x.nom)} tour ${s} ${v?'payé':'non payé'}">${v?'✓':(i===s-1?'★':'')}</button></td>`}
+   const cls=['cell',v?'paid':(s<c?'late':''),isBen(x,i,s)?'ben':''].join(' ');
+   h+=`<td><button class="${cls}" data-m="${esc(x.id)}" data-s="${s}" aria-label="${esc(x.nom)} tour ${s} ${v?'payé':'non payé'}">${v?'✓':(isBen(x,i,s)?'★':'')}</button></td>`}
   h+=`<td class="tot">${F(sum)}</td></tr>`});
  h+='</tbody><tfoot><tr><td class="name">Collecté</td>';
  for(let s=1;s<=n;s++){{const v=M.reduce((a,x)=>a+(st.pay[x.id+'|'+s]||0),0);h+=`<td>${CUR()==='EUR'?Math.round(v)+' €':Math.round(v/1000)+'k'}</td>`}}
  h+=`<td class="tot">${F(total)}</td></tr></tfoot>`;
  $('grid').innerHTML=M.length?h:'<tbody><tr><td style="padding:28px">Aucun membre. Importez un fichier ou ajoutez des membres.</td></tr></tbody>';
- $('sDevise').value=CUR();$('lMontant').textContent='Cotisation par part ('+(CUR()==='EUR'?'€':'F CFA')+')';$('sNom').value=st.t.nom||'';$('sMontant').value=st.t.montant||'';$('sFreq').value=String(st.t.freq||30);$('sDebut').value=st.t.debut||'';
- $('mem').innerHTML='<thead><tr><th>Ordre</th><th>Nom</th><th class="hide">Téléphone</th><th>Parts</th><th></th></tr></thead><tbody>'+M.map(x=>`<tr>
+ $('sDevise').value=CUR();$('lMontant').textContent='Cotisation par part ('+(CUR()==='EUR'?'€':'F CFA')+')';$('sNom').value=st.t.nom||'';$('sMontant').value=st.t.montant||'';$('sFreq').value=String(st.t.freq||30);$('sDebut').value=st.t.debut||'';$('sCols').value=String(st.t.cols||0);$('sFrais').value=st.t.frais||0;$('sMaxi').value=maxi();$('sMaxi').closest('label').hidden=!P;document.querySelector('.two').classList.toggle('wide',P);$('lPart').textContent=P?'Cotisation par mois ('+(CUR()==='EUR'?'€':'F CFA')+')':'Parts';if(P!==addP){addP=P;$('aPart').value=P?st.t.montant:1}$('nbM').textContent=M.length+' cotisants, '+F(M.reduce((a,x)=>a+due(x),0))+' par tour';$('sAdmin').value=st.t.admin||'';if(P)$('lMontant').textContent='Montant d\'une case ('+(CUR()==='EUR'?'€':'F CFA')+')';
+ const opts=P?Array.from({length:n},(_,i)=>[i+1,monthName(i+1)]):[];
+ $('mem').innerHTML='<thead><tr><th>Ordre</th><th>Nom</th><th class="hide">Téléphone</th><th>'+(P?'Par mois':'Parts')+'</th>'+(P?'<th>Mois souhaité</th><th>Reçoit</th>':'')+'<th></th></tr></thead><tbody>'+M.map(x=>`<tr>
   <td class="o"><input type="number" min="1" data-f="ordre" data-id="${esc(x.id)}" value="${esc(x.ordre)}"></td>
   <td><input data-f="nom" data-id="${esc(x.id)}" value="${esc(x.nom)}"></td>
   <td class="hide"><input data-f="tel" data-id="${esc(x.id)}" value="${esc(x.tel)}"></td>
-  <td class="p"><input type="number" min="0.5" step="0.5" data-f="part" data-id="${esc(x.id)}" value="${esc(x.part)}"></td>
+  ${P?`<td class="a"><input type="number" min="0" step="any" data-f="mt" data-id="${esc(x.id)}" value="${r2(due(x))}" aria-label="Cotisation mensuelle de ${esc(x.nom)}"></td><td class="w"><select data-f="fix" data-id="${esc(x.id)}" aria-label="Mois souhaité pour ${esc(x.nom)}"><option value="">Au sort</option>${opts.map(([v,l])=>`<option value="${v}" ${(st.fix||{})[x.id]===v?'selected':''}>${esc(l)}</option>`).join('')}</select></td><td class="tot">${F(net(x))}</td>`:`<td class="p"><input type="number" min="0.05" step="any" data-f="part" data-id="${esc(x.id)}" value="${esc(x.part)}"></td>`}
   <td><button class="x" data-del="${esc(x.id)}" aria-label="Retirer ${esc(x.nom)}">✕</button></td></tr>`).join('')+'</tbody>';
  save();
 }
@@ -249,14 +410,32 @@ $('prevT').onclick=()=>{st.manual=Math.max(1,cur()-1);render()};
 $('nextT').onclick=()=>{st.manual=Math.min(nTours(),cur()+1);render()};
 $('goImport').onclick=()=>$('importPanel').scrollIntoView({behavior:'smooth'});
 [['sNom','nom'],['sMontant','montant'],['sFreq','freq'],['sDebut','debut']].forEach(([id,f])=>$(id).addEventListener('change',e=>{snap();st.t[f]=(f==='montant'||f==='freq')?+e.target.value:e.target.value;st.manual=null;render()}));
-$('sDevise').addEventListener('change',e=>{const to=e.target.value,from=CUR();if(to===from)return;snap();const cv=v=>to==='EUR'?Math.round(v/RATE*100)/100:Math.round(v*RATE);st.t.montant=cv(+st.t.montant||0);Object.keys(st.pay).forEach(k=>st.pay[k]=cv(st.pay[k]));st.t.devise=to;render()});
-$('mem').addEventListener('change',e=>{const i=e.target;const x=st.m.find(m=>m.id===i.dataset.id);if(!x)return;snap();x[i.dataset.f]=(i.dataset.f==='ordre'||i.dataset.f==='part')?+i.value:i.value;render()});
-$('mem').addEventListener('click',e=>{const id=e.target.dataset.del;if(!id)return;snap();st.m=st.m.filter(m=>m.id!==id);Object.keys(st.pay).forEach(k=>{if(k.startsWith(id+'|'))delete st.pay[k]});renum();render()});
+$('sDevise').addEventListener('change',e=>{const to=e.target.value,from=CUR();if(to===from)return;snap();const cv=v=>to==='EUR'?Math.round(v/RATE*100)/100:Math.round(v*RATE);st.t.montant=cv(+st.t.montant||0);Object.keys(st.pay).forEach(k=>st.pay[k]=cv(st.pay[k]));if(st.t.frais)st.t.frais=cv(st.t.frais);if(st.plan)st.plan.flat(2).forEach(k=>k.v=cv(k.v));st.t.devise=to;render()});
+$('mem').addEventListener('change',e=>{const i=e.target;const x=st.m.find(m=>m.id===i.dataset.id);if(!x)return;snap();
+ if(i.dataset.f==='mt'){x.part=(+i.value||0)/(+st.t.montant||1);after('Cotisation de '+x.nom+' : '+F(due(x))+' par mois.');render();return}
+ if(i.dataset.f==='fix'){if(!i.value){delete (st.fix||{})[x.id];planSay(x.nom+' est remis au tirage au sort.')}else{const e=moveTo(x.id,+i.value);if(e){hist.pop();planSay(e,1)}else planSay(x.nom+' recevra en '+monthName(+i.value)+'.')}render();return}
+ x[i.dataset.f]=(i.dataset.f==='ordre'||i.dataset.f==='part')?+i.value:i.value;render()});
+$('mem').addEventListener('click',e=>{const id=e.target.dataset.del;if(!id)return;const x=byId(id),paid=Object.keys(st.pay).filter(k=>k.startsWith(id+'|')).length;
+ const got=planOn()&&st.plan.slice(0,cur()-1).some(o=>people(o)[id]);
+ $('memMsg').innerHTML=`<div class="msg">Retirer ${esc(x.nom)} ?${got?' Attention : cette personne a déjà reçu son argent et doit encore ses cotisations.':paid?' Ses '+paid+' paiement'+(paid>1?'s':'')+' seront effacés : pensez à la rembourser.':''}<div class="actions"><button class="primary" id="dy">Retirer</button><button id="dn">Annuler</button></div></div>`;
+ $('memMsg').scrollIntoView({block:'center'});$('dn').onclick=()=>$('memMsg').innerHTML='';
+ $('dy').onclick=()=>{snap();st.m=st.m.filter(m=>m.id!==id);Object.keys(st.pay).forEach(k=>{if(k.startsWith(id+'|'))delete st.pay[k]});renum();after(x.nom+' est retiré(e).');render();$('memMsg').innerHTML=planOn()?$('planMsg').innerHTML:''}});
+const planSay=(t,err)=>{$('planMsg').innerHTML=`<div class="msg ${err?'err':'ok'}">${esc(t)}</div>`};
+$('editPlan').onclick=()=>{edit=!edit;sel=null;$('planMsg').innerHTML='';render()};
+$('plan').addEventListener('click',e=>{const p=e.target.closest('[data-pick]'),g=e.target.closest('[data-go]');
+ if(p){sel=sel===p.dataset.pick?null:p.dataset.pick;render()}
+ else if(g&&sel){snap();const k=+g.dataset.go,nm=byId(sel)?.nom||'',er=moveTo(sel,k);if(er){hist.pop();planSay(er,1)}else{planSay(nm+' recevra en '+monthName(k)+'.');sel=null}render()}});
+$('redraw').onclick=()=>{$('planMsg').innerHTML='<div class="msg">Refaire le tirage ? Les mois choisis et les tours déjà passés ne changent pas.<div class="actions"><button class="primary" id="ry">Confirmer</button><button id="rn">Annuler</button></div></div>';
+ $('rn').onclick=()=>{$('planMsg').innerHTML='';render()};$('ry').onclick=()=>{snap();const ok=draw();planSay(ok?'Nouveau tirage effectué.':'Nouveau tirage effectué. Certaines personnes sont partagées sur deux mois, car leurs montants ne tombent pas juste.');render()}};
+$('sCols').addEventListener('change',e=>{snap();st.t.cols=+e.target.value;st.manual=null;if(st.t.cols){st.plan=null;draw()}else st.plan=null;$('planMsg').innerHTML='';render()});
+$('sFrais').addEventListener('change',e=>{snap();st.t.frais=+e.target.value||0;render()});
+$('sMaxi').addEventListener('change',e=>{snap();st.t.maxi=Math.max(1,+e.target.value||23);$('planMsg').innerHTML='';render()});
+$('sAdmin').addEventListener('change',e=>{snap();st.t.admin=e.target.value.trim();render()});
 function renum(){sorted().forEach((x,i)=>x.ordre=i+1)}
-$('add').addEventListener('submit',e=>{e.preventDefault();snap();st.m.push({id:uid(),nom:$('aNom').value.trim(),tel:$('aTel').value.trim(),ordre:st.m.length+1,part:+$('aPart').value||1,notes:''});$('aNom').value=$('aTel').value='';render()});
+$('add').addEventListener('submit',e=>{e.preventDefault();$('memMsg').innerHTML='';if(st.m.some(m=>norm(m.nom)===norm($('aNom').value))){$('memMsg').innerHTML='<div class="msg err">Ce nom existe déjà. Ajoutez une précision, par exemple « HORTENSE (MIR) ».</div>';return}snap();st.m.push({id:uid(),nom:$('aNom').value.trim(),tel:$('aTel').value.trim(),ordre:st.m.length+1,part:planOn()?(+$('aPart').value||0)/(+st.t.montant||1):+$('aPart').value||1,notes:''});const nm=$('aNom').value.trim();$('aNom').value=$('aTel').value='';const x=st.m[st.m.length-1];after(nm+' est ajouté.');if(planOn()){const k=st.plan.findIndex(o=>people(o)[x.id]);if(k>=0)$('planMsg').insertAdjacentHTML('beforeend','<div class="msg">'+esc(nm+' recevra en '+monthName(k+1)+'.'+(cur()>1?' Il ou elle devra aussi payer les '+(cur()-1)+' mois déjà passés.':''))+'</div>')}render();if(planOn())$('memMsg').innerHTML=$('planMsg').innerHTML});
 function ask(txt,fn){$('confirm').innerHTML=`<div class="msg">${esc(txt)}<div class="actions"><button class="primary" id="cy">Confirmer</button><button id="cn">Annuler</button></div></div>`;$('cy').onclick=()=>{snap();fn();$('confirm').innerHTML='';render()};$('cn').onclick=()=>$('confirm').innerHTML=''}
 $('reset').onclick=()=>ask("Remplacer vos données par l'exemple ?",()=>{st=sample()});
-$('clear').onclick=()=>ask('Supprimer tous les membres et paiements ?',()=>{st.m=[];st.pay={};st.manual=null});
+$('clear').onclick=()=>ask('Supprimer tous les membres et paiements ?',()=>{st.m=[];st.pay={};st.manual=null;st.fix={};if(st.t.cols)st.plan=[]});
 
 /* ---------- Export, sauvegarde, restauration ---------- */
 const ioMsg=(t,cls)=>{$('ioMsg').innerHTML=`<div class="msg ${cls||''}">${esc(t)}</div>`};
@@ -272,10 +451,16 @@ $('exportCsv').onclick=()=>{
  download(slug(st.t.nom)+'-cahier.csv','﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv');
  ioMsg('Fichier Excel (.csv) créé.','ok');
 };
+$('exportPlan').onclick=()=>{
+ const q=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},rows=[['Mois',...Array.from({length:+st.t.cols},(_,i)=>'Colonne '+(i+1)),'Total du mois']];
+ st.plan.forEach((mo,i)=>rows.push([monthName(i+1),...mo.map(c=>c.map(k=>(byId(k.m)?.nom||'?')+' ('+k.v+')').join(' + ')),sum(people(mo))]));
+ download(slug(st.t.nom)+'-planning.csv','\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv');ioMsg('Planning (.csv) créé.','ok');
+};
 $('backup').onclick=()=>{download(slug(st.t.nom)+'-sauvegarde-'+ymd(new Date())+'.json',JSON.stringify({app:'cahier-tontine',v:1,data:st}),'application/json');ioMsg('Sauvegarde créée. Gardez ce fichier en lieu sûr.','ok')};
+$('loadMine').onclick=()=>$('restore').click();
 $('restoreBtn').onclick=()=>$('restore').click();
 $('restore').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const j=JSON.parse(await f.text());const d=j.data||j;if(!d.t||!Array.isArray(d.m))throw 0;snap();st=d;render();ioMsg('Sauvegarde restaurée : '+d.m.length+' membres.','ok')}
+ try{const j=JSON.parse(await f.text());const d=j.data||j;if(!d.t||!Array.isArray(d.m))throw 0;snap();st=d;render();scrollTo(0,0);if(planOn())planSay('Tontine chargée : '+d.m.length+' cotisants.');ioMsg('Sauvegarde restaurée : '+d.m.length+' membres.','ok')}
  catch(err){ioMsg("Ce fichier n'est pas une sauvegarde du Cahier de Tontine.",'err')}});
 
 /* ---------- Lecteurs de fichiers intégrés (hors ligne) ---------- */
@@ -355,7 +540,7 @@ const isPhone=v=>String(v).replace(/\D/g,'').length>=7;
 function guess(h,vals){
  if(h instanceof Date)return 'seance';
  const n=norm(h);
- if(!n){const f=vals.filter(v=>v!=='');return f.length&&f.every(isPhone)?'tel':'ignore'}
+ if(!n){const f=vals.filter(v=>v!=='');return f.length&&f.every(isPhone)?'tel':f.length&&f.every(v=>typeof v==='number'&&v>=5)?'montant':'ignore'}
  if(/^(n°|no|n|#|num)\.?$/.test(n)||/ordre|rang|position|passage/.test(n)||/^tour$/.test(n))return 'ordre';
  if(/^numero/.test(n))return vals.some(isPhone)?'tel':'ordre';
  if(/prenom/.test(n))return 'prenom';
@@ -371,6 +556,7 @@ const KW=/nom|name|membre|prenom|tel|phone|ordre|rang|montant|cotis|tour|seance|
 function headerRow(rows){
  let best=-1,bs=0;
  rows.slice(0,12).forEach((r,i)=>{const s=r.filter(c=>typeof c==='string'&&c.length<40&&KW.test(norm(c))).length;if(s>bs){bs=s;best=i}});
+ if(best<0&&rows.some(r=>r.some(c=>typeof c==='number')&&r.some(c=>typeof c==='string'&&c))&&rows[0].some(c=>typeof c==='number'))return -1;
  return best>=0?best:Math.max(0,rows.findIndex(r=>r.filter(c=>c!=='').length>=2));
 }
 const mult=(v,full)=>Number.isInteger(v)&&v<=5&&full>=20*v?full*v:v;
@@ -414,8 +600,8 @@ async function readFile(f){
 }
 function prepare(){
  const t=imp.tables[imp.ti];const hi=headerRow(t.rows);
- const head=t.rows[hi]||[];const width=Math.max(...t.rows.map(r=>r.length));
- imp.title=(t.title||'').trim()||t.rows.slice(0,hi).map(r=>r.filter(v=>v!=='').map(show).join(' ')).find(s=>/tontine/i.test(s))||'';
+ const head=hi<0?[]:t.rows[hi]||[];const width=Math.max(...t.rows.map(r=>r.length));
+ imp.title=(t.title||'').trim()||t.rows.slice(0,Math.max(hi,0)).map(r=>r.filter(v=>v!=='').map(show).join(' ')).find(s=>/tontine/i.test(s))||'';
  imp.data=t.rows.slice(hi+1);
  imp.cols=[];let sn=0;
  for(let c=0;c<width;c++){
@@ -439,7 +625,7 @@ function drawMap(){
  $('cancelImp').onclick=()=>{imp=null;z.innerHTML=''};
  $('doImp').onclick=apply;
  const all=build(),rows=all.slice(0,5);const ns=imp.cols.filter(k=>k.f==='seance').length;
- $('prev').innerHTML=rows.length?`<p class="hint" style="margin:14px 0 6px">Aperçu dans l'outil (${all.length} membres)</p><div class="scroll"><table class="prev"><thead><tr><th>Ordre</th><th>Nom</th><th>Téléphone</th><th>Parts</th><th>Tours payés</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.ordre??'auto')}</td><td>${esc(r.nom)}</td><td>${esc(r.tel)}</td><td>${esc(r.part)}</td><td>${r.raw.filter(v=>v!==''&&!/^(non|0|-)$/i.test(String(v))).length}/${ns}</td></tr>`).join('')}</tbody></table></div>`:'<div class="msg err">Choisissez au moins la colonne « Nom du membre ».</div>';
+ $('prev').innerHTML=rows.length?`<p class="hint" style="margin:14px 0 6px">Aperçu dans l'outil (${all.length} membres)</p><div class="scroll"><table class="prev"><thead><tr><th>Ordre</th><th>Nom</th><th>Téléphone</th><th>Montant</th><th>Parts</th><th>Tours payés</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.ordre??'auto')}</td><td>${esc(r.nom)}</td><td>${esc(r.tel)}</td><td>${esc(r.montant||'')}</td><td>${esc(r.part)}</td><td>${r.raw.filter(v=>v!==''&&!/^(non|0|-)$/i.test(String(v))).length}/${ns}</td></tr>`).join('')}</tbody></table></div>`:'<div class="msg err">Choisissez au moins la colonne « Nom du membre ».</div>';
 }
 function build(){
  const get=(r,f)=>imp.cols.filter(k=>k.f===f).map(k=>r[k.c]??'').filter(v=>v!=='');
@@ -461,6 +647,8 @@ function apply(){
  if(imp.title&&mode==='replace')st.t.nom=imp.title.slice(0,60);
  const sc=imp.cols.filter(k=>k.f==='seance');
  if(mode==='replace'&&sc[0]&&sc[0].h instanceof Date){st.t.debut=ymd(sc[0].h);if(sc[1]&&sc[1].h instanceof Date){const g=(sc[1].h-sc[0].h)/864e5;st.t.freq=g>20?30:g>10?14:7}}
+ const hasPart=imp.cols.some(k=>k.f==='part');if(!hasPart&&st.t.montant)rows.forEach(r=>{if(r.montant)r.part=r.montant/st.t.montant});
+ if(mode==='replace')st.fix={};
  let added=0,updated=0,paid=0;
  rows.forEach(r=>{
   let x=st.m.find(m=>norm(m.nom)===norm(r.nom));
@@ -468,11 +656,11 @@ function apply(){
   else{x={id:uid(),nom:r.nom,tel:r.tel,ordre:r.ordre||(st.m.length+1),part:r.part,notes:r.notes};st.m.push(x);added++}
   r.raw.forEach((v,i)=>{const a=payVal(v,x);if(a){st.pay[x.id+'|'+(i+1)]=a;paid++}});
  });
- renum();
+ renum();if(+st.t.cols>0&&mode==='replace'){st.plan=null;draw()}
  $('mapZone').innerHTML=`<div class="msg ok">Import réussi : ${added} membre${added>1?'s':''} ajouté${added>1?'s':''}, ${updated} mis à jour, ${paid} paiement${paid>1?'s':''} reporté${paid>1?'s':''} dans le cahier.</div>`;
  imp=null;render();
 }
-window.__test={readFile,get st(){return st},apply:()=>apply()};
+window.__test={sync,lowest,cap,maxi,readFile,draw,moveTo,people,render,get st(){return st},apply:()=>apply()};
 render();
 }
 </script>
