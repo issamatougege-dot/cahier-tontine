@@ -674,7 +674,7 @@ render();
  if(!standalone&&!window.Android){
   bar.hidden=false;
   if(ios)txt.textContent="Pour installer sur iPhone : touchez Partager (dans Edge ou Chrome : touchez d'abord ⋯), puis « Sur l'écran d'accueil ».";
-  else if(android){txt.textContent="Installez le Cahier de Tontine sur ce téléphone.";apk.hidden=false}
+  else if(android)txt.textContent="Pour installer sur ce téléphone : ouvrez le menu ⋮ de Chrome, puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».";
   else txt.textContent="Pour installer sur l'ordinateur : cliquez sur « Installer l'application », ou dans Edge : menu ⋯ › Applications › Installer ce site en tant qu'application.";
  }
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;btn.hidden=false;if(!android)txt.textContent="Installez le Cahier de Tontine sur cet appareil, il s'ouvrira comme une application, même sans connexion."});
