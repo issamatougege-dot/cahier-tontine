@@ -114,7 +114,18 @@ body.ro .cell{pointer-events:none}
 </style>
 </head>
 <body>
-<div class="install" id="installBar" hidden><div class="wrap"><span id="installTxt"></span><div class="btns"><button class="primary" id="installBtn" hidden>Installer l'application</button><a class="btnlink" id="apkLink" href="CahierTontine.apk" download hidden>Télécharger l'application Android (.apk)</a></div></div></div>
+<div class="install" id="installBar" hidden><div class="wrap"><span id="installTxt"></span><div class="btns"><button class="primary" id="installBtn" hidden>Installer l'application</button></div></div></div>
+<section class="cloud" id="cloud">
+ <div class="wrap">
+  <form id="cForm">
+   <label>Voir la tontine en ligne : entrez votre code d'accès<input id="cCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required></label>
+   <button class="primary" id="cGo">Ouvrir la tontine</button>
+  </form>
+  <div class="bar" id="cBar" hidden><span id="cTxt" role="status"></span><span class="btns"><button id="cNow">Actualiser</button><button id="cOut">Se déconnecter</button></span></div>
+  <div id="cMsg" role="status"></div>
+ </div>
+</section>
+
 <header class="band top">
  <div class="wrap">
   <div class="row">
@@ -128,17 +139,6 @@ body.ro .cell{pointer-events:none}
   <div class="stats" id="stats"></div>
  </div>
 </header>
-
-<section class="cloud" id="cloud">
- <div class="wrap">
-  <form id="cForm">
-   <label>Voir la tontine en ligne : entrez votre code d'accès<input id="cCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required></label>
-   <button class="primary" id="cGo">Ouvrir la tontine</button>
-  </form>
-  <div class="bar" id="cBar" hidden><span id="cTxt" role="status"></span><span class="btns"><button id="cNow">Actualiser</button><button id="cOut">Se déconnecter</button></span></div>
-  <div id="cMsg" role="status"></div>
- </div>
-</section>
 
 <section class="band" id="hello" style="padding-bottom:0" hidden>
  <div class="wrap"><div class="panel">
@@ -741,7 +741,7 @@ render();base=pure();bar();pull();
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
 <script>
 {
- const bar=document.getElementById('installBar'),txt=document.getElementById('installTxt'),btn=document.getElementById('installBtn'),apk=document.getElementById('apkLink');
+ const bar=document.getElementById('installBar'),txt=document.getElementById('installTxt'),btn=document.getElementById('installBtn');
  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
  let deferred=null;
