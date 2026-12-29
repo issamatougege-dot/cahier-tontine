@@ -217,6 +217,7 @@ body.gate .cloud{background:var(--bg);border:0}body.gate .cloud form{display:gri
   </div>
   <p class="hint" id="planHint"></p>
   <div id="planMsg" role="status"></div>
+  <div class="msg" id="planNote" hidden></div>
   <div class="scroll" style="margin-top:12px"><table class="plan" id="plan"></table></div>
   <div id="mover"></div>
  </div>
@@ -421,12 +422,36 @@ const byId=id=>st.m.find(m=>m.id===id);
 /* mois = liste de colonnes ; colonne = liste de {m:membre, v:montant} */
 const people=mo=>{const o={};(mo||[]).flat().forEach(c=>o[c.m]=r2((o[c.m]||0)+c.v));return o};
 const sum=o=>r2(Object.values(o).reduce((a,b)=>a+b,0));
+/* Remplit les cases d'un mois avec des cotisations entières qui se complètent (150 + 50, 100 + 100…).
+   Une cotisation n'est coupée que si aucune combinaison entière n'existe. */
+function entier(items,k,full){
+ const L=[...items].sort((a,b)=>b[1]-a[1]),B=Array.from({length:k},()=>({r:full,c:[]}));let tours=0;
+ const go=i=>{if(i===L.length)return true;if(++tours>60000)return false;const vu=new Set();
+  for(const b of [...B].sort((x,y)=>x.r-y.r)){if(b.r<L[i][1]-.004||vu.has(b.r))continue;vu.add(b.r);b.c.push(L[i]);b.r=r2(b.r-L[i][1]);if(go(i+1))return true;b.c.pop();b.r=r2(b.r+L[i][1])}return false};
+ return go(0)?B:null;
+}
 function pack(o){
- const full=+st.t.montant,cols=Array.from({length:+st.t.cols},()=>[]);let c=0,left=full;
- const E=Object.entries(o).sort((a,b)=>b[1]-a[1]),bits=[];E.forEach(([m,v])=>{while(v>=full-.004){bits.push([m,full]);v=r2(v-full)}});
- bits.push(...E.map(([m,v])=>[m,r2(v%full)]).filter(e=>e[1]>.004&&full-e[1]>.004).sort((a,b)=>b[1]-a[1]));
- bits.forEach(([m,v])=>{while(v>.004&&c<cols.length){const t=Math.min(v,left);cols[c].push({m,v:r2(t)});v=r2(v-t);left=r2(left-t);if(left<.005){c++;left=full}}});
- return cols;
+ const full=+st.t.montant,C=+st.t.cols,cols=[],E=Object.entries(o).sort((a,b)=>b[1]-a[1]),out=B=>{B.sort((x,y)=>x.r-y.r).forEach(b=>cols.push(b.c.map(([m,v])=>({m,v:r2(v)}))));while(cols.length<C)cols.push([]);return cols.slice(0,C)};
+ E.forEach(([m,v])=>{for(;v>=full-.004;v=r2(v-full))cols.push([{m,v:full}])});
+ const L=E.map(([m,v])=>[m,r2(v%full)]).filter(e=>e[1]>.004&&full-e[1]>.004).sort((a,b)=>b[1]-a[1]),k=Math.max(0,C-cols.length);
+ const B=entier(L,k,full);if(B)return out(B);
+ for(const x of L){const Q=entier(L.filter(e=>e!==x),k,full);if(!Q)continue;let v=x[1];if(Q.reduce((a,b)=>a+b.r,0)<v-.004)continue;for(const b of Q.sort((p,q)=>q.r-p.r)){const t=Math.min(v,b.r);if(t>.004){b.c.push([x[0],t]);b.r=r2(b.r-t);v=r2(v-t)}}return out(Q)}
+ const Q=Array.from({length:k},()=>({r:full,c:[]}));let c=0;
+ L.forEach(([m,v])=>{while(v>.004&&c<k){const t=Math.min(v,Q[c].r);Q[c].c.push([m,t]);v=r2(v-t);Q[c].r=r2(Q[c].r-t);if(Q[c].r<.005)c++}});
+ return out(Q);
+}
+/* personnes dont la cotisation est coupée entre deux cases sans nécessité de montant */
+const coupes=cols=>{const n={},full=+st.t.montant;cols.flat().forEach(k=>{if(k.v<full-.004)n[k.m]=(n[k.m]||0)+1});return Object.keys(n).filter(m=>n[m]>1)};
+const nbC=o=>coupes(pack(o)).length;
+/* échange de petits groupes de même somme entre deux mois, pour supprimer les coupes */
+function affiner(mo,fige){
+ const petits=o=>{const I=Object.keys(o).filter(id=>!fige[id]),R=[];I.forEach((a,i)=>{R.push([[a],o[a]]);I.slice(i+1).forEach(b=>R.push([[a,b],r2(o[a]+o[b])]))});return R};
+ for(let t=0;t<12;t++){let fait=false;
+  for(let i=0;i<mo.length&&!fait;i++){const ci=nbC(mo[i]);if(!ci||i<passed())continue;
+   for(let j=0;j<mo.length&&!fait;j++){if(j===i||j<passed())continue;const cj=nbC(mo[j]),Pj=petits(mo[j]);
+    for(const [g,v] of petits(mo[i])){for(const [h,w] of Pj){if(Math.abs(v-w)>.004)continue;const A={...mo[i]},B={...mo[j]};g.forEach(x=>{B[x]=A[x];delete A[x]});h.forEach(x=>{A[x]=B[x];delete B[x]});if(nbC(A)+nbC(B)<ci+cj){mo[i]=A;mo[j]=B;fait=true;break}}if(fait)break}}}
+  if(!fait)break}
+ return mo;
 }
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 /* plus bas niveau de la caisse, si chacun reçoit sa cotisation x le nombre de mois */
@@ -437,7 +462,7 @@ const maxi=()=>+st.t.maxi||23;
 function sync(){
  const C=cap(),n=Math.max(1,Math.ceil(r2(total()/C)-1e-9)),P0=Math.min(passed(),n),was={},seen={};
  st.fix=Object.fromEntries(Object.entries(st.fix||{}).filter(([id,k])=>byId(id)&&k<=n));
- let mo=st.plan.map(people);mo.forEach((o,i)=>Object.entries(o).forEach(([id,v])=>{was[id]??=i;seen[id]=r2((seen[id]||0)+v)}));
+ let mo=st.plan.map(people);const avant=mo.reduce((a,o)=>a+nbC(o),0);mo.forEach((o,i)=>Object.entries(o).forEach(([id,v])=>{was[id]??=i;seen[id]=r2((seen[id]||0)+v)}));
  mo.forEach(o=>Object.keys(o).forEach(id=>{const x=byId(id);if(!x||Math.abs(seen[id]-due(x))>.01)delete o[id]}));
  while(mo.length<n)mo.push({});mo.splice(n);
  const fx=st.fix,room=i=>r2(C-sum(mo[i])),d=id=>due(byId(id));
@@ -459,6 +484,7 @@ function sync(){
  const libre=i=>i>=P0&&!Object.keys(mo[i]).some(id=>fx[id]);let lo=lowest(mo,n,total());
  for(let t=0;lo<-.01&&t<4;t++){let best=null;for(let i=0;i<n;i++)if(libre(i))for(let j=i+1;j<n;j++)if(libre(j)&&room(j)>room(i)){[mo[i],mo[j]]=[mo[j],mo[i]];const v=lowest(mo,n,total());if(v>lo+.01){lo=v;best=[i,j]}[mo[i],mo[j]]=[mo[j],mo[i]]}
   if(!best)break;const [i,j]=best;[mo[i],mo[j]]=[mo[j],mo[i]]}
+ if(mo.reduce((a,o)=>a+nbC(o),0)>avant)mo=affiner(mo,fx);
  st.plan=mo.map(pack);
  if(lo<-.01&&P0===0){const keep=st.plan;draw();if(lowest(st.plan.map(people),n,total())<-.01)st.plan=keep;else return 'Tout le planning est refait pour que la caisse suffise chaque mois. Les mois choisis sont gardés.'}
  return '';
@@ -480,12 +506,12 @@ function draw(){
    put(x,c[Math.floor(Math.random()*c.length)]);
   }
   if(!ok)continue;
-  if(!holes){st.plan=mo.map(pack);return true}
+  if(!holes){st.plan=affiner(mo,pin).map(pack);return true}
   const free=[];mo.forEach((_,i)=>{if(!Object.values(pin).includes(i+1))free.push(i)});
   const so=free.map(i=>mo[i]).sort((a,b)=>sum(a)-sum(b));free.forEach((i,j)=>mo[i]=so[j]);
   const v=lowest(mo,n,tot);if(v>bs){bs=v;best=mo}if(++got>=150||bs>=0)break;
  }
- if(best){st.plan=best.map(pack);return true}
+ if(best){st.plan=affiner(best,pin).map(pack);return true}
  /* secours : remplir les mois à la suite, quitte à partager une personne sur deux mois */
  const list=[...M.filter(x=>pin[x.id]).sort((a,b)=>pin[a.id]-pin[b.id]),...shuffle(M.filter(x=>!pin[x.id]))];
  const mo=Array.from({length:n},()=>({}));let i=0,left=C;
@@ -502,12 +528,13 @@ function moveTo(id,k,test){
  const fx=st.fix||{},C=cap(),room=r2(C-sum(B)),roomA=r2(C-sum(A));
  const S=subsets(Object.keys(A).filter(i=>i!==id&&!fx[i]).slice(0,12),A).map(([g,v])=>[[id,...g],r2(v+A[id])]).sort((x,y)=>x[1]-y[1]||x[0].length-y[0].length);
  const T=subsets(Object.keys(B).filter(i=>i!==id&&!fx[i]).slice(0,12),B).sort((x,y)=>x[0].length-y[0].length);
- for(const [g,v] of S)for(const [h,w] of T){
-  if(v-w>room+.004||w-v>roomA+.004)continue;
-  g.forEach(i=>{B[i]=r2((B[i]||0)+A[i]);delete A[i]});h.forEach(i=>{const q=B[i];delete B[i];A[i]=r2((A[i]||0)+q)});
-  st.plan[a]=pack(A);st.plan[k-1]=pack(B);st.fix={...st.fix,[id]:k};
-  return '';
+ let best=null,bc=1e9,vus=0;const base=nbC(A)+nbC(B);
+ tout:for(const [g,v] of S)for(const [h,w] of T){
+  if(v-w>room+.004||w-v>roomA+.004)continue;if(test)return '';
+  const X={...A},Y={...B};g.forEach(i=>{Y[i]=r2((Y[i]||0)+X[i]);delete X[i]});h.forEach(i=>{const q=Y[i];delete Y[i];X[i]=r2((X[i]||0)+q)});
+  const c=nbC(X)+nbC(Y);if(c<bc){bc=c;best=[X,Y]}if(c<=base||++vus>300)break tout;
  }
+ if(best){st.plan[a]=pack(best[0]);st.plan[k-1]=pack(best[1]);st.fix={...st.fix,[id]:k};return ''}
  if(test)return 'x';
  const keep=JSON.stringify([st.plan,st.fix||{}]),okm=[];
  st.plan.forEach((_,i)=>{if(i===a)return;if(!moveTo(id,i+1,true))okm.push(monthName(i+1));[st.plan,st.fix]=JSON.parse(keep)});
@@ -588,6 +615,7 @@ function renderPlan(){
  else if(lack>.01&&!$('planMsg').innerHTML)$('planMsg').innerHTML='<div class="msg">Il manque '+F(lack)+' de cotisations par mois pour remplir toutes les cases.</div>';
  if(n>maxi())$('planMsg').innerHTML+=`<div class="msg err">Tout le monde ne rentre pas dans la durée prévue : il faut ${n} mois au lieu de ${maxi()}. Avec ${need()} colonnes, cela rentre. Changez « Organisation des tours » dans les réglages.</div>`;
  else{const lo=lowest(st.plan.map(people),n,exp);if(lo<-.01)$('planMsg').innerHTML+=`<div class="msg err">Attention : à certains mois, il manquera jusqu'à ${F(-lo)} dans la caisse pour payer tout le monde. Ajoutez un cotisant pour remplir les places libres, ou refaites le tirage.</div>`}
+ const cp=iss?[]:st.plan.flatMap((mo,i)=>coupes(mo).map(m=>(byId(m)?.nom||'?')+' ('+F(due(byId(m)))+'), en '+monthName(i+1)));$('planNote').hidden=!cp.length;$('planNote').textContent=cp.length?'Réparti'+(cp.length>1?'s':'')+' sur deux cases : '+cp.join(' ; ')+'. Il n\'y a pas assez de petites cotisations pour compléter chaque case à '+F(full)+' avec des montants entiers.':'';
  $('plan').className='plan'+(edit?' editing':'');
  let h='<thead><tr><th>Mois</th>'+Array.from({length:+st.t.cols},(_,i)=>`<th>Colonne ${i+1}</th>`).join('')+'</tr></thead><tbody>';
  st.plan.forEach((mo,i)=>{h+=`<tr class="${i+1===c?'cur':''}"><td class="mo">${esc(monthName(i+1))}</td>`;
@@ -847,7 +875,7 @@ function affiche(){
  lig(2,34,T(2,1,plat(st.t.nom||'Tontine'),17)+cs(i=>T(2,i+2,'',17)));
  /* l'essentiel pour chaque membre */
  const jour=k=>{const d=new Date(tourDay(k)+'T00:00:00');return isNaN(d)?'':d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})},U={7:'semaines',14:'quinzaines',30:'mois'}[st.t.freq]||'tours',M0=['B2:'+E+'2'];let r=4;
- [['DÉBUT',jour(1)],['FIN (DERNIER TOUR)',jour(n)],['DURÉE',n+' '+U],['NOMBRE DE TOURS',n+' tours, un par '+({7:'semaine',14:'quinzaine',30:'mois'}[st.t.freq]||'période')],['COTISANTS',st.m.length+' personnes'],['MONTANT TOTAL GLOBAL',F(r2(total()*n))]].forEach(([a,b])=>{lig(r,21,T(r,1,a,23)+T(r,2,b,20)+Array.from({length:C-1},(_,i)=>T(r,i+3,'',20)).join(''));if(C>1)M0.push('C'+r+':'+E+r);r++});
+ [['DÉBUT',jour(1)],['FIN (DERNIER TOUR)',jour(n)],['DURÉE',n+' '+U],['NOMBRE DE TOURS',n+' tours, un par '+({7:'semaine',14:'quinzaine',30:'mois'}[st.t.freq]||'période')],['COTISANTS',st.m.length+' personnes'],['MONTANT PAR TOUR',F(total())],['MONTANT TOTAL GLOBAL',F(r2(total()*n))]].forEach(([a,b])=>{lig(r,21,T(r,1,a,23)+T(r,2,b,20)+Array.from({length:C-1},(_,i)=>T(r,i+3,'',20)).join(''));if(C>1)M0.push('C'+r+':'+E+r);r++});
  r++;lig(r,24,T(r,1,'',18)+cs(i=>T(r,i+2,'COLONNE '+(i+1),18)));r++;const N=n;
  for(let k=1;k<=N;k++,r++){const mo=st.plan[k-1]||[],q=Math.max(1,...mo.map(c=>c.length+(c.length&&sum(people([c]))<full-.004?1:0)));
   lig(r,q===1?24:17*q+6,T(r,1,mois(k),19)+cs(i=>{const c=mo[i]||[];if(!c.length)return T(r,i+2,'Libre',21);return T(r,i+2,c.map(e=>byId(e.m)?.nom||'?').concat(sum(people([c]))<full-.004?['Place libre']:[]).join('\n'),20)}))}
@@ -1110,7 +1138,7 @@ function apply(){
  $('impUndo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());render()}$('mapZone').innerHTML='<div class="msg">Import annulé. Rien n\'a changé.</div>'};
  $('seePay').onclick=()=>go('pay',1);$('seePlan').onclick=()=>go('plan',1);toast('Import terminé.');$('mapZone').scrollIntoView({block:'center'});
 }
-window.__test={affiche,modele,analyse,go,report,xlsx,passed,sync,lowest,cap,maxi,readFile,draw,moveTo,people,render,pull,push,get acc(){return acc},get st(){return st},apply:()=>apply()};
+window.__test={pack,coupes,nbC,affiche,modele,analyse,go,report,xlsx,passed,sync,lowest,cap,maxi,readFile,draw,moveTo,people,render,pull,push,get acc(){return acc},get st(){return st},apply:()=>apply()};
 render();go(tab);base=pure();bar();pull();
 }
 </script>
