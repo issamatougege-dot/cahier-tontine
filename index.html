@@ -118,7 +118,7 @@ body.ro .cell{pointer-events:none}
 <section class="cloud" id="cloud">
  <div class="wrap">
   <form id="cForm">
-   <label>Voir la tontine en ligne : entrez votre code d'accès<input id="cCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required></label>
+   <label>Voir la tontine en ligne : entrez votre code à 6 chiffres<input id="cCode" autocomplete="off" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" title="6 chiffres" placeholder="6 chiffres" required></label>
    <button class="primary" id="cGo">Ouvrir la tontine</button>
   </form>
   <div class="bar" id="cBar" hidden><span id="cTxt" role="status"></span><span class="btns"><button id="cNow">Actualiser</button><button id="cOut">Se déconnecter</button></span></div>
@@ -254,7 +254,7 @@ const pure=()=>{const {manual,...r}=st;return JSON.stringify(r)};
 let base=null,timer=0,busy=false,clash=null,lastErr='';
 const keepAcc=()=>{try{acc?localStorage.setItem(KEYA,JSON.stringify(acc)):localStorage.removeItem(KEYA)}catch(e){}};
 async function rpc(f,b){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
- try{const r=await fetch(API+f,{method:'POST',headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify(b),signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);return await r.json()}finally{clearTimeout(t)}}
+ try{const r=await fetch(API+f,{method:'POST',headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify(b),signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);return r.status===204?null:await r.json()}finally{clearTimeout(t)}}
 const hm=d=>new Date(d).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function bar(){
  $('cForm').hidden=!!acc;$('cForm').style.display=acc?'none':'';$('cBar').hidden=!acc;$('cBar').style.display=acc?'':'none';
@@ -285,12 +285,12 @@ async function pull(){
   keepAcc();
  }catch(e){lastErr='x'}finally{busy=false;bar()}
 }
-function lost(){acc=null;base=null;keepAcc();st=sample();hist=[];render();bar();$('cMsg').innerHTML='<div class="msg err">Ce code n\'est plus valable. Demandez un nouveau code à la personne qui gère la tontine.</div>'}
+function lost(){acc=null;base=null;keepAcc();st=sample();hist=[];render();bar();$('cMsg').innerHTML='<div class="msg err">Votre accès n\'est plus valable. Entrez de nouveau votre code.</div>'}
 $('cForm').addEventListener('submit',async e=>{e.preventDefault();const code=$('cCode').value.trim();$('cGo').disabled=true;$('cMsg').innerHTML='<div class="msg">Ouverture…</div>';
- try{const r=await rpc('cahier_tontine_lire',{p_code:code,p_version:0});
-  if(!r)$('cMsg').innerHTML='<div class="msg err">Code inconnu. Vérifiez les 16 lettres et chiffres.</div>';
+ try{const k=await rpc('cahier_tontine_entrer',{p_code:code}),r=k.cle?await rpc('cahier_tontine_lire',{p_code:k.cle,p_version:0}):null;
+  if(!r)$('cMsg').innerHTML='<div class="msg err">'+(k.erreur==='attente'?'Trop d\'essais ratés. Réessayez dans 15 minutes ; si cela continue, réessayez demain.':'Code inconnu. Vérifiez les 6 chiffres.')+'</div>';
   else{const mine=st.t.nom!=='Tontine And Suxali'&&st.m.length&&r.role==='gestion'?pure():null;$('cCode').value='';
-   acc={code,role:r.role,nom:r.nom,version:r.version,par:r.par,le:r.le,dirty:false};
+   acc={code:k.cle,role:r.role,nom:r.nom,version:r.version,par:r.par,le:r.le,dirty:false};
    if(mine&&!same(JSON.parse(mine),r.data)){base=mine;keepAcc();clash=r;ask2(r);$('cMsg').querySelector('.msg').firstChild.textContent='Cet appareil contient déjà une tontine différente de celle en ligne. Quelle version garder ?';render()}
    else take(r);bar();scrollTo(0,0)}
  }catch(e){$('cMsg').innerHTML='<div class="msg err">Pas de connexion. Vérifiez Internet, puis réessayez.</div>'}finally{$('cGo').disabled=false}});
@@ -298,7 +298,7 @@ const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromE
 const same=(a,b)=>{const f=x=>{const {manual,...r}=x;return JSON.stringify(canon(r))};return f(a)===f(b)};
 $('cNow').onclick=()=>{document.activeElement?.blur?.();pull()};
 $('cOut').onclick=()=>{const d=acc.dirty;$('cMsg').innerHTML=`<div class="msg">Se déconnecter ? ${d?'Attention : vos derniers changements ne sont pas encore enregistrés en ligne et seront perdus.':'La tontine reste en ligne et sera effacée de cet appareil.'}<div class="actions"><button class="primary" id="oy">Se déconnecter</button><button id="on">Annuler</button></div></div>`;
- $('on').onclick=()=>$('cMsg').innerHTML='';$('oy').onclick=()=>{acc=null;base=null;clash=null;clearTimeout(timer);keepAcc();st=sample();hist=[];$('cMsg').innerHTML='';render();bar()}};
+ $('on').onclick=()=>$('cMsg').innerHTML='';$('oy').onclick=()=>{rpc('cahier_tontine_sortir',{p_code:acc.code}).catch(()=>{});acc=null;base=null;clash=null;clearTimeout(timer);keepAcc();st=sample();hist=[];$('cMsg').innerHTML='';render();bar()}};
 /* consultation : aucun geste ne modifie la tontine */
 ['click','change','submit','drop'].forEach(t=>document.addEventListener(t,e=>{if(acc&&acc.role!=='gestion'&&e.target.closest?.('#grid,#plan,#editPlan,#redraw,#undo,#restore,#restoreBtn,.two')){e.preventDefault();e.stopImmediatePropagation()}},true));
 setInterval(()=>{if(!document.hidden)pull()},30000);
