@@ -158,7 +158,9 @@ body.ro .payb,body.ro .undo1{display:none}body.ro .pr .act input,body.ro #payToo
 body.gate .cloud{background:var(--bg);border:0}body.gate .cloud form{display:grid}body.gate #cCode{font-size:28px;letter-spacing:.2em;text-align:center;min-height:60px}body.gate #cGo{min-height:52px;font-size:17px}
 .link{border:0;background:none;color:var(--green);text-decoration:underline;padding:10px 0}
 .mover{position:sticky;bottom:0;z-index:10;background:var(--card);border:2px solid var(--gold);border-radius:14px;padding:12px 14px;margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:end}
-.mover label{flex:1 1 220px;color:var(--ink)}
+#dlg{border:0;border-radius:16px;padding:22px;width:min(560px,calc(100vw - 28px));max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);box-shadow:0 12px 50px #0007}
+#dlg::backdrop{background:#0008}#dlg h2{font-size:22px;margin-bottom:12px}#dlg ul{margin:0 0 6px;padding-left:20px}#dlg li{margin:7px 0}#dlg li.warn{color:var(--red);font-weight:600}
+.mover h3{flex:1 1 100%;font-size:17px}.mover label{flex:1 1 150px;color:var(--ink)}
 .imp ul{margin:0 0 14px;padding-left:20px}.imp li{margin:5px 0}.imp li.warn{color:var(--red)}
 .imp details{border-top:1px solid var(--line);padding:10px 0}.imp summary{cursor:pointer;min-height:32px;font-weight:600}
 #cNowMsg:empty{display:none}
@@ -196,6 +198,7 @@ body.gate .cloud{background:var(--bg);border:0}body.gate .cloud form{display:gri
 
 <nav class="nav" id="nav" aria-label="Parties de l'application"><div class="wrap"><button data-go="plan">Planning</button><button data-go="pay">Paiements</button><button data-go="rap">Rapports</button><button data-go="mem">Cotisants</button><button data-go="reg">Réglages</button></div></nav>
 <div id="toast" role="status" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgT"><h2 id="dlgT"></h2><ul id="dlgL"></ul><div class="actions"><button class="primary" id="dlgOk">Confirmer</button><button id="dlgNo">Annuler, ne rien changer</button></div></dialog>
 
 <section class="band" id="hello" style="padding-bottom:0" hidden>
  <div class="wrap"><div class="panel">
@@ -271,7 +274,7 @@ body.gate .cloud{background:var(--bg);border:0}body.gate .cloud form{display:gri
  <div class="wrap two wide">
   <div class="panel" id="importPanel">
    <h2>Importer un fichier Excel</h2>
-   <p class="hint">Téléchargez le fichier déjà rempli avec vos cotisants, notez-y les paiements, puis choisissez-le ici. Vous verrez ce qui va changer avant de confirmer. Les fichiers .csv et Word marchent aussi.</p>
+   <p class="hint">Téléchargez le fichier déjà rempli avec vos cotisants, choisissez le mois dans le menu déroulant, notez les paiements, puis donnez le fichier ici. Vous verrez ce qui va changer avant de confirmer. Les fichiers .csv et Word marchent aussi.</p>
    <div class="actions" style="margin:0 0 14px"><button id="modele">Télécharger le fichier à remplir</button></div>
    <label class="drop" id="drop" for="file"><strong>Choisir mon fichier rempli</strong><span>ou le déposer ici</span></label>
    <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.docx,.txt,.xls,.doc" hidden>
@@ -286,7 +289,6 @@ body.gate .cloud{background:var(--bg);border:0}body.gate .cloud form{display:gri
     <label><span id="lPart">Parts</span><input id="aPart" type="number" min="0.05" step="any" value="1"></label>
     <button class="primary" style="align-self:end">Ajouter ce cotisant</button>
    </form>
-   <div id="memMsg" role="status"></div>
    <label style="margin:14px 0 10px">Chercher dans la liste<input id="mQ" type="search" placeholder="Nom" autocomplete="off"></label>
    <div class="scroll"><table class="mem" id="mem"></table></div>
   </div>
@@ -376,12 +378,12 @@ async function push(){
  }catch(e){lastErr='x'}finally{busy=false;bar()}
 }
 async function pull(){
- if(!acc||busy||clash)return;if(acc.dirty)return push();
+ if(!acc||busy||clash||$('dlg').open)return;if(acc.dirty)return push();
  busy=true;const at=pure();
  try{const r=await rpc('cahier_tontine_lire',{p_code:acc.code,p_version:acc.version});lastErr='';
   if(!acc)return;if(!r){lost();return}
   acc.role=r.role;acc.nom=r.nom;
-  if(r.data){if(pure()!==at||acc.dirty)acc.dirty?ask2(r):0;else if(!(/^(INPUT|SELECT)$/.test(document.activeElement?.tagName||'')&&document.activeElement.closest('.edz,#grid')))take(r)}
+  if(r.data){if(pure()!==at||acc.dirty)acc.dirty?ask2(r):0;else if(!$('dlg').open&&!(/^(INPUT|SELECT)$/.test(document.activeElement?.tagName||'')&&document.activeElement.closest('.edz,#grid')))take(r)}
   keepAcc();
  }catch(e){lastErr='x'}finally{busy=false;bar()}
 }
@@ -431,21 +433,33 @@ const total=()=>r2(st.m.reduce((a,x)=>a+due(x),0));
 const maxi=()=>+st.t.maxi||23;
 /* Après un ajout, un retrait ou un changement de montant : on garde l'ordre et on replace seulement ce qui change */
 function sync(){
- const C=cap(),n=Math.max(1,Math.ceil(r2(total()/C)-1e-9)),was=JSON.stringify(st.plan);
+ const C=cap(),n=Math.max(1,Math.ceil(r2(total()/C)-1e-9)),P0=Math.min(passed(),n),was={},seen={};
  st.fix=Object.fromEntries(Object.entries(st.fix||{}).filter(([id,k])=>byId(id)&&k<=n));
- const mo=st.plan.map(people),seen={};mo.forEach(o=>Object.entries(o).forEach(([id,v])=>seen[id]=r2((seen[id]||0)+v)));
+ let mo=st.plan.map(people);mo.forEach((o,i)=>Object.entries(o).forEach(([id,v])=>{was[id]??=i;seen[id]=r2((seen[id]||0)+v)}));
  mo.forEach(o=>Object.keys(o).forEach(id=>{const x=byId(id);if(!x||Math.abs(seen[id]-due(x))>.01)delete o[id]}));
- while(mo.length<n)mo.push({});
- const lost=mo.splice(n).flatMap(o=>Object.keys(o));
- const wait=st.m.filter(x=>due(x)>0&&!mo.some(o=>o[x.id])).sort((a,b)=>due(b)-due(a));
- for(const x of wait){
-  const f=(st.fix||{})[x.id],c=[];mo.forEach((o,i)=>{const r=r2(C-sum(o));if(r>=due(x)-.004&&(!f||f===i+1))c.push([r,i])});
-  if(!c.length){const ok=draw();return ok?'Le tirage a été refait, car les montants ne rentraient plus dans les places libres. Les mois choisis sont gardés.':'Le tirage a été refait. Certaines personnes sont partagées sur deux mois.'}
-  c.sort((a,b)=>a[0]-b[0]);mo[c[0][1]][x.id]=due(x);
+ while(mo.length<n)mo.push({});mo.splice(n);
+ const fx=st.fix,room=i=>r2(C-sum(mo[i])),d=id=>due(byId(id));
+ const ou=(v,not)=>mo.map((_,i)=>i).filter(i=>i>=P0&&i!==not&&room(i)>=v-.004).sort((a,b)=>room(a)-room(b))[0];
+ for(const x of st.m.filter(x=>due(x)>0&&!mo.some(o=>o[x.id])).sort((a,b)=>due(b)-due(a))){
+  const v=due(x),f=fx[x.id]?fx[x.id]-1:-1,w=was[x.id]??-1;
+  if(f>=0?room(f)>=v-.004:w>=0&&w<n&&room(w)>=v-.004){mo[f>=0?f:w][x.id]=v;continue}
+  let i=f>=0?undefined:ou(v);
+  if(i===undefined){ /* faire de la place : déplacer le moins de monde possible */
+   const essai=(f>=0?[f]:[w,...mo.map((_,k)=>k)]).filter(k=>k>=P0&&k<n);
+   out:for(const k of essai)for(const [g,q] of subsets(Object.keys(mo[k]).filter(id=>!fx[id]).slice(0,12),mo[k]).filter(e=>e[1]>=v-room(k)-.004).sort((a,b)=>a[0].length-b[0].length||a[1]-b[1])){
+    const save=mo.map(o=>({...o}));g.forEach(id=>delete mo[k][id]);mo[k][x.id]=v;
+    if(g.sort((a,b)=>d(b)-d(a)).every(id=>{const t=ou(d(id),k);if(t===undefined)return false;mo[t][id]=d(id);return true})){i=k;break out}
+    mo=save}
+   if(i===undefined){const ok=draw();return ok?'Tout le planning est refait, car les montants ne rentraient plus. Les mois choisis sont gardés.':'Tout le planning est refait. Certaines personnes sont partagées sur deux mois.'}
+  }else mo[i][x.id]=v;
  }
+ /* caisse trop juste : avancer un mois incomplet plutôt que de tout refaire */
+ const libre=i=>i>=P0&&!Object.keys(mo[i]).some(id=>fx[id]);let lo=lowest(mo,n,total());
+ for(let t=0;lo<-.01&&t<4;t++){let best=null;for(let i=0;i<n;i++)if(libre(i))for(let j=i+1;j<n;j++)if(libre(j)&&room(j)>room(i)){[mo[i],mo[j]]=[mo[j],mo[i]];const v=lowest(mo,n,total());if(v>lo+.01){lo=v;best=[i,j]}[mo[i],mo[j]]=[mo[j],mo[i]]}
+  if(!best)break;const [i,j]=best;[mo[i],mo[j]]=[mo[j],mo[i]]}
  st.plan=mo.map(pack);
- if(lowest(mo,n,total())<0&&passed()===0){const keep=st.plan;draw();if(lowest(st.plan.map(people),n,total())<=lowest(mo,n,total()))st.plan=keep;else return 'Le tirage a été refait pour que la caisse suffise à payer chaque mois. Les mois choisis sont gardés.'}
- return 'Les autres personnes gardent leur mois.';
+ if(lo<-.01&&P0===0){const keep=st.plan;draw();if(lowest(st.plan.map(people),n,total())<-.01)st.plan=keep;else return 'Tout le planning est refait pour que la caisse suffise chaque mois. Les mois choisis sont gardés.'}
+ return '';
 }
 function need(){for(let c=+st.t.cols;c<=20;c++)if(Math.ceil(r2(total()/(c*st.t.montant))-1e-9)<=maxi())return c;return 20}
 function draw(){
@@ -537,15 +551,37 @@ let tab='plan';try{tab=sessionStorage.getItem('cahier-tontine-tab')||'plan'}catc
 function go(t,top){tab=t;try{sessionStorage.setItem('cahier-tontine-tab',t)}catch(e){}document.querySelectorAll('[data-tab]').forEach(e=>e.classList.toggle('off',e.dataset.tab!==t));document.querySelectorAll('#nav [data-go]').forEach(b=>b.dataset.go===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  if(top){const n=$('nav');if(n.getBoundingClientRect().top<=1||t!=='plan')scrollTo(0,n.previousElementSibling.offsetTop+n.previousElementSibling.offsetHeight-(t==='plan'?1e5:0))}}
 let edit=false,sel=null;
-const after=(txt)=>{if(!planOn())return;const m=sync();$('planMsg').innerHTML='';lastAfter=`${txt} ${m} La tontine dure ${nTours()} mois.`;toast(lastAfter)};
-let lastAfter='';
+/* essaie la modification, montre ses conséquences, puis n'enregistre que si la personne confirme */
+const etat=()=>({n:nTours(),tot:total(),P:planOn(),low:planOn()?lowest(st.plan.map(people),nTours(),total()):0,m:Object.fromEntries(st.m.map(x=>[x.id,{nom:x.nom,v:r2(due(x)),r:recvOf(x).map(monthName).join(' et '),net:net(x),x:lateOf(x).reduce((a,l)=>a+l[1],0),p:Object.keys(st.pay).filter(k=>k.startsWith(x.id+'|')).length}]))});
+function proposer(titre,mut,fin,plus=[]){
+ const a=JSON.stringify(st),A=etat(),er=mut();if(er){st=JSON.parse(a);toast(er,1);render();return}
+ const b=JSON.stringify(st),B=etat();st=JSON.parse(a);if(a===b){toast('Aucun changement à enregistrer.');render();return}
+ const L=[],moved=[],li=(t,w)=>L.push(`<li class="${w?'warn':''}">${esc(t)}</li>`);
+ Object.entries(B.m).forEach(([id,q])=>{const o=A.m[id];if(!o){li(q.nom+' : '+F(q.v)+' par mois, recevra '+F(q.net)+' en '+q.r+'.');return}
+  if(o.nom!==q.nom)li('Le nom « '+o.nom+' » devient « '+q.nom+' » dans tout le planning, le cahier et les rapports.'+(o.p?' Ses '+o.p+' paiement'+(o.p>1?'s':'')+' et son mois passent à ce nom.':''));
+  if(o.v!==q.v){li(q.nom+' versera '+F(q.v)+' par mois au lieu de '+F(o.v)+', et recevra '+F(q.net)+' au lieu de '+F(o.net)+'.');if(o.p)li(q.v>o.v?'Ses '+o.p+' paiement'+(o.p>1?'s':'')+' déjà noté'+(o.p>1?'s':'')+' à l\'ancien montant seront incomplets : il faudra les compléter.':'Ses '+o.p+' paiement'+(o.p>1?'s':'')+' déjà noté'+(o.p>1?'s':'')+' restent à l\'ancien montant : pensez à lui rendre la différence.',1)}
+  if(B.P&&A.P&&o.r!==q.r)moved.push(q.nom+' : '+o.r+' → '+q.r)});
+ Object.entries(A.m).filter(([id])=>!B.m[id]).forEach(([,o])=>{li(o.nom+' ('+F(o.v)+' par mois) sort de la tontine.');if(o.p)li('Ses '+o.p+' paiement'+(o.p>1?'s':'')+' seront effacés : pensez à rembourser cette personne.',1)});
+ plus.forEach(t=>li(t));
+ if(A.tot!==B.tot)li('Total des cotisations : '+F(B.tot)+' par mois au lieu de '+F(A.tot)+'.');
+ if(A.P&&B.P&&A.n!==B.n)li('La tontine durera '+B.n+' mois au lieu de '+A.n+' : la somme reçue par chacun change aussi.',1);
+ if(moved.length)li((moved.length>1?moved.length+' personnes changent de mois : ':'Changement de mois : ')+moved.slice(0,8).join(' ; ')+(moved.length>8?' ; et '+(moved.length-8)+' autres':'')+'.',moved.length>3);
+ else if(A.P&&B.P&&(A.tot!==B.tot))li('Personne ne change de mois.');
+ if(B.P&&B.low<-.01&&B.low<A.low-.01)li('Attention : à certains mois, il manquera jusqu\'à '+F(-B.low)+' dans la caisse pour payer tout le monde.',1);
+ if(B.P&&B.n>(+JSON.parse(b).t.maxi||23)&&B.n>A.n)li('La durée maximale prévue est dépassée.',1);
+ if(acc)li('Le changement sera visible par toutes les personnes qui ont un code.');
+ $('dlgT').textContent=titre;$('dlgL').innerHTML=L.join('');const D=$('dlg'),fermer=()=>{D.oncancel=null;D.close()};
+ $('dlgNo').onclick=()=>{fermer();render();toast('Rien n\'a été changé.')};D.oncancel=()=>setTimeout(()=>{render();toast('Rien n\'a été changé.')},0);
+ $('dlgOk').onclick=()=>{fermer();if(JSON.stringify(st)!==a){toast('La tontine vient de changer sur un autre appareil. Refaites votre modification.',1);render();return}snap();st=JSON.parse(b);fin?.();render();toast('Modification enregistrée.')};
+ D.showModal();$('dlgNo').focus();
+}
 const net=x=>Math.max(0,due(x)*nTours()-(+st.t.frais||0));
 function renderPlan(){
  const on=planOn();$('planSec').hidden=!on;if(!on)return;
  const full=+st.t.montant,c=cur(),n=nTours(),adm=st.t.admin||'administrateur',iss=planIssue(),exp=r2(st.m.reduce((a,x)=>a+due(x),0));
  const lack=r2(cap()*n-exp),reste=r2(cap()*maxi()-exp);
- $('editPlan').textContent=edit?'Terminer les modifications':"Modifier l'ordre ("+adm+')';$('editPlan').className=edit?'primary':'';
- $('planHint').textContent=edit?'Touchez le nom de la personne à déplacer, puis choisissez son nouveau mois en bas. Les cases restent à '+F(full)+'.':`${n} mois, ${st.t.cols} colonne${st.t.cols>1?'s':''} de ${F(full)}. Chaque personne reçoit sa cotisation mensuelle × ${n}, moins ${F(+st.t.frais||0)} de frais.${reste>0?` Il reste ${F(reste)} de cotisations par mois à prendre avant d'atteindre ${maxi()} mois.`:''}`;
+ $('editPlan').textContent=edit?'Terminer les modifications':"Modifier les noms, montants ou mois ("+adm+')';$('editPlan').className=edit?'primary':'';
+ $('planHint').textContent=edit?'Touchez un nom pour changer le nom, la cotisation ou le mois. Un avertissement montre les conséquences avant d\'enregistrer.':`${n} mois, ${st.t.cols} colonne${st.t.cols>1?'s':''} de ${F(full)}. Chaque personne reçoit sa cotisation mensuelle × ${n}, moins ${F(+st.t.frais||0)} de frais.${reste>0?` Il reste ${F(reste)} de cotisations par mois à prendre avant d'atteindre ${maxi()} mois.`:''}`;
  if(iss)$('planMsg').innerHTML='<div class="msg err">'+esc(iss)+'</div>';
  else if(lack>.01&&!$('planMsg').innerHTML)$('planMsg').innerHTML='<div class="msg">Il manque '+F(lack)+' de cotisations par mois pour remplir toutes les cases.</div>';
  if(n>maxi())$('planMsg').innerHTML+=`<div class="msg err">Tout le monde ne rentre pas dans la durée prévue : il faut ${n} mois au lieu de ${maxi()}. Avec ${need()} colonnes, cela rentre. Changez « Organisation des tours » dans les réglages.</div>`;
@@ -636,25 +672,36 @@ function zip(files){
  const sz=dir.reduce((a,x)=>a+x.length,0),[z,y]=hd(0x06054b50,22);y.setUint16(8,files.length,true);y.setUint16(10,files.length,true);y.setUint32(12,sz,true);y.setUint32(16,off,true);return new Blob([...out,...dir,z],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 const colL=i=>{let r='';for(i++;i;i=Math.floor((i-1)/26))r=String.fromCharCode(65+(i-1)%26)+r;return r};
-function livreZip(sheet,names){
+function livreZip(F,names){
  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',O='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
- return zip([['[Content_Types].xml',H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+ return zip([['[Content_Types].xml',H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+F.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
  ['_rels/.rels',H+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
- ['xl/_rels/workbook.xml.rels',H+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${O}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
- ['xl/workbook.xml',H+`<workbook xmlns="${M}" xmlns:r="${O}"><sheets><sheet name="Tontine" sheetId="1" r:id="rId1"/></sheets>${names?`<definedNames>${names}</definedNames>`:''}</workbook>`],
- ['xl/styles.xml',H+`<styleSheet xmlns="${M}"><numFmts count="2"><numFmt numFmtId="165" formatCode="mmm\\ yyyy"/><numFmt numFmtId="164" formatCode="${esc(CUR()==='EUR'?'#,##0 "€"':'#,##0 "F"')}"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="16"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B4A37"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F7F4"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFDE7"/></patternFill></fill></fills><borders count="2"><border/><border>${['left','right','top','bottom'].map(b=>`<${b} style="thin"><color rgb="FFD0D7D2"/></${b}>`).join('')}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="14"><xf fontId="0"/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="0" applyNumberFormat="1"/><xf numFmtId="14" fontId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="3" fillId="3" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/><xf fontId="0" applyAlignment="1"><alignment horizontal="left" indent="1"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="164" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="14" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="165" fontId="2" fillId="2" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="49" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="2"><dxf><fill><patternFill><bgColor rgb="FFBFE3D2"/></patternFill></fill></dxf><dxf><fill><patternFill><bgColor rgb="FFFBD9A0"/></patternFill></fill></dxf></dxfs></styleSheet>`],
- ['xl/worksheets/sheet1.xml',H+`<worksheet xmlns="${M}">${sheet}</worksheet>`]]);
+ ['xl/_rels/workbook.xml.rels',H+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${F.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${O}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId99" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
+ ['xl/workbook.xml',H+`<workbook xmlns="${M}" xmlns:r="${O}"><sheets>${F.map((f,i)=>`<sheet name="${f[0]}" sheetId="${i+1}"${f[2]?' state="hidden"':''} r:id="rId${i+1}"/>`).join('')}</sheets>${names?`<definedNames>${names}</definedNames>`:''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+ ['xl/styles.xml',H+`<styleSheet xmlns="${M}"><numFmts count="2"><numFmt numFmtId="165" formatCode="mmm\\ yyyy"/><numFmt numFmtId="164" formatCode="${esc(CUR()==='EUR'?'#,##0 "€"':'#,##0 "F"')}"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="16"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B4A37"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F7F4"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFDE7"/></patternFill></fill></fills><borders count="2"><border/><border>${['left','right','top','bottom'].map(b=>`<${b} style="thin"><color rgb="FFD0D7D2"/></${b}>`).join('')}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="17"><xf fontId="0"/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="0" applyNumberFormat="1"/><xf numFmtId="14" fontId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="3" fillId="3" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/><xf fontId="0" applyAlignment="1"><alignment horizontal="left" indent="1"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="164" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="14" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="165" fontId="2" fillId="2" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="49" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf fontId="1" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="14" fontId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="2"><dxf><fill><patternFill><bgColor rgb="FFBFE3D2"/></patternFill></fill></dxf><dxf><fill><patternFill><bgColor rgb="FFFBD9A0"/></patternFill></fill></dxf></dxfs></styleSheet>`],
+ ...F.map((f,i)=>[`xl/worksheets/sheet${i+1}.xml`,H+`<worksheet xmlns="${M}">${f[1]}</worksheet>`])]);
 }
-const livre=(cols,rowsXml,extra,names)=>livreZip(`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${extra.view}<cols>${cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rowsXml}</sheetData>${extra.after||''}<pageSetup paperSize="${extra.paper||9}" orientation="landscape" fitToWidth="1" fitToHeight="0"/>`,names);
+const livre=(cols,rowsXml,extra,names)=>livreZip([['Tontine',feuille(cols,rowsXml,extra)]],names);
+const feuille=(cols,rowsXml,extra)=>`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${extra.view}<cols>${cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rowsXml}</sheetData>${extra.after||''}<pageSetup paperSize="${extra.paper||9}" orientation="${extra.dir||'landscape'}" fitToWidth="1" fitToHeight="0"/>`;
 function modele(){
- const n=nTours(),M=[...st.m].sort(byName),x=v=>esc(String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')),H=4,r0=5,r1=r0+M.length+19,c0=4,c1=c0+n-1,ser=d=>{const [a,m,j]=d.split('-');return Date.UTC(a,m-1,j)/864e5+25569};
+ const n=nTours(),M=[...st.m].sort(byName),x=v=>esc(String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')),H=4,r0=5,r1=r0+M.length+19,c0=4,c1=c0+n-1,lim=CUR()==='EUR'?30000:1e9,ser=d=>{const [a,m,j]=d.split('-');return Date.UTC(a,m-1,j)/864e5+25569};
  const T=(r,i,v,s)=>v===''?`<c r="${colL(i)+r}" s="${s}"/>`:`<c r="${colL(i)+r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`,N=(r,i,v,s)=>`<c r="${colL(i)+r}" s="${s}"><v>${v}</v></c>`,Q=(r,i,f,v,s)=>`<c r="${colL(i)+r}" s="${s}"${v===''?' t="str"':''}><f>${esc(f)}</f><v>${v}</v></c>`;
  const S=Array.from({length:n},(_,i)=>i+1),a=colL(c0),b=colL(c1),L=[`<row r="1" ht="24" customHeight="1">${T(1,0,st.t.nom||'Tontine',1)}</row>`,`<row r="2">${T(2,0,'Cases jaunes : tapez la date du paiement si la cotisation est complète (exemple : 10/02/2027), sinon la somme reçue (exemple : 100). Laissez vide si rien n\'est payé.',0)}</row>`,`<row r="3">${T(3,0,'Nouveau cotisant : une ligne vide sous la liste. Ne changez ni la ligne des titres ni l\'orthographe des noms.',0)}</row>`,`<row r="${H}" ht="24" customHeight="1">${['Nom','Téléphone','Cotisation','Reçoit en'].map((h,i)=>T(H,i,h,2)).join('')}${S.map(k=>+st.t.freq===30?N(H,c0+k-1,ser(tourDay(k)),12):T(H,c0+k-1,'Tour '+k,2)).join('')}${T(H,c1+1,'Total payé',2)}</row>`];
- for(let r=r0;r<=r1;r++){const m=M[r-r0];let sum=0;const cells=S.map((k,i)=>{const v=m?paidOn(m,k):0,d=m?dayOf(m,k):'';sum+=v;return !v?`<c r="${colL(c0+i)+r}" s="10"/>`:d&&Math.abs(v-due(m))<.005?N(r,c0+i,ser(d),11):N(r,c0+i,v,10)}).join('');
-  L.push(`<row r="${r}">${T(r,0,m?m.nom:'',8)}${T(r,1,m?m.tel||'':'',13)}${m?N(r,2,r2(due(m)),9):`<c r="C${r}" s="9"/>`}${T(r,3,m?recvOf(m).map(shortM).join(', '):'',7)}${cells}${Q(r,c1+1,`IF($A${r}="","",SUMIF(${a}${r}:${b}${r},"<30000")+COUNTIF(${a}${r}:${b}${r},">=30000")*$C${r})`,m?sum:'',3)}</row>`)}
- const e=r1+1;L.push(`<row r="${e}">${T(e,0,'TOTAL',6)}${T(e,1,'',6)}${Q(e,2,`SUM(C${r0}:C${r1})`,total(),5)}${T(e,3,'',6)}${S.map((k,i)=>{const c=colL(c0+i);return Q(e,c0+i,`SUMIF(${c}${r0}:${c}${r1},"<30000")+SUMIF(${c}${r0}:${c}${r1},">=30000",$C${r0}:$C${r1})`,r2(M.reduce((q,m)=>q+paidOn(m,k),0)),5)}).join('')}${Q(e,c1+1,`SUM(${colL(c1+1)}${r0}:${colL(c1+1)}${r1})`,r2(M.reduce((q,m)=>q+S.reduce((w,k)=>w+paidOn(m,k),0),0)),5)}</row>`);
+ for(let r=r0;r<=r1;r++){const m=M[r-r0];let sum=0;const cells=S.map((k,i)=>{const v=m?paidOn(m,k):0,d=m?dayOf(m,k):'';sum+=v;return !v?`<c r="${colL(c0+i)+r}" s="10"/>`:d&&lim<1e9&&Math.abs(v-due(m))<.005?N(r,c0+i,ser(d),11):N(r,c0+i,v,10)}).join('');
+  L.push(`<row r="${r}">${T(r,0,m?m.nom:'',8)}${T(r,1,m?m.tel||'':'',13)}${m?N(r,2,r2(due(m)),9):`<c r="C${r}" s="9"/>`}${T(r,3,m?recvOf(m).map(shortM).join(', '):'',7)}${cells}${Q(r,c1+1,`IF($A${r}="","",SUMIF(${a}${r}:${b}${r},"<${lim}")+COUNTIF(${a}${r}:${b}${r},">=${lim}")*$C${r})`,m?sum:'',3)}</row>`)}
+ const e=r1+1;L.push(`<row r="${e}">${T(e,0,'TOTAL',6)}${T(e,1,'',6)}${Q(e,2,`SUM(C${r0}:C${r1})`,total(),5)}${T(e,3,'',6)}${S.map((k,i)=>{const c=colL(c0+i);return Q(e,c0+i,`SUMIF(${c}${r0}:${c}${r1},"<${lim}")+SUMIF(${c}${r0}:${c}${r1},">=${lim}",$C${r0}:$C${r1})`,r2(M.reduce((q,m)=>q+paidOn(m,k),0)),5)}).join('')}${Q(e,c1+1,`SUM(${colL(c1+1)}${r0}:${colL(c1+1)}${r1})`,r2(M.reduce((q,m)=>q+S.reduce((w,k)=>w+paidOn(m,k),0),0)),5)}</row>`);
  const g=`${a}${r0}:${b}${r1}`;
- return livre([28,17,12,13,...S.map(()=>12),13],L.join(''),{paper:8,view:`<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="${H}" topLeftCell="B${r0}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`,after:`<conditionalFormatting sqref="${g}"><cfRule type="expression" dxfId="0" priority="1"><formula>AND(ISNUMBER(${a}${r0}),$C${r0}&gt;0,${a}${r0}&gt;=$C${r0})</formula></cfRule><cfRule type="expression" dxfId="1" priority="2"><formula>AND(ISNUMBER(${a}${r0}),${a}${r0}&gt;0,${a}${r0}&lt;$C${r0})</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="decimal" operator="between" allowBlank="1" showErrorMessage="1" errorTitle="Date ou montant" error="Tapez une date (10/02/2027) ou un montant (100)." sqref="${g}"><formula1>0</formula1><formula2>${CUR()==='EUR'?70000:9999999}</formula2></dataValidation></dataValidations>`},`<definedName name="_xlnm.Print_Titles" localSheetId="0">Tontine!$A:$A,Tontine!$${H}:$${H}</definedName>`);
+ const grand=feuille([28,17,12,13,...S.map(()=>12),13],L.join(''),{paper:8,view:`<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="${H}" topLeftCell="B${r0}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`,after:`<conditionalFormatting sqref="${g}"><cfRule type="expression" dxfId="0" priority="1"><formula>AND(ISNUMBER(${a}${r0}),$C${r0}&gt;0,${a}${r0}&gt;=$C${r0})</formula></cfRule><cfRule type="expression" dxfId="1" priority="2"><formula>AND(ISNUMBER(${a}${r0}),${a}${r0}&gt;0,${a}${r0}&lt;$C${r0})</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="decimal" operator="between" allowBlank="1" showErrorMessage="1" errorTitle="Date ou montant" error="Tapez une date (10/02/2027) ou un montant (100)." sqref="${g}"><formula1>0</formula1><formula2>${CUR()==='EUR'?70000:9999999}</formula2></dataValidation></dataValidations>`});
+ /* feuille « Un mois » : un menu déroulant choisit le mois, le tableau tient sur une page */
+ const lab=S.map(k=>+st.t.freq===30?monthName(k):'Tour '+k),c=cur(),h=6,q0=7,q1=q0+r1-r0,G="'Tous les mois'!",li=lab.map((t,i)=>`<row r="${i+1}">${T(i+1,0,t,0)}${i?'':Q(1,1,"MATCH('Un mois'!$B$2,$A$1:$A$"+n+",0)",c,0)}</row>`).join('');
+ const R=[`<row r="1" ht="26" customHeight="1">${T(1,0,st.t.nom||'Tontine',1)}</row>`,`<row r="2" ht="28" customHeight="1">${T(2,0,'Mois affiché (menu)',6)}${T(2,1,lab[c-1],14)}${T(2,2,'',14)}</row>`,`<row r="3">${T(3,0,'Touchez la case jaune du mois : une flèche ouvre le menu, et le tableau change.',0)}</row>`,`<row r="4">${T(4,0,'Colonne « À noter » : la date si tout est payé, sinon la somme. Un seul mois par import.',0)}</row>`,
+  `<row r="5">${T(5,0,'Total du mois',6)}${Q(5,1,`SUM(B${q0}:B${q1})`,total(),5)}${T(5,2,'',6)}${Q(5,3,`SUM(D${q0}:D${q1})`,r2(M.reduce((w,x)=>w+paidOn(x,c),0)),5)}${T(5,4,'',6)}${Q(5,5,`SUM(F${q0}:F${q1})`,r2(M.reduce((w,x)=>w+Math.max(0,due(x)-paidOn(x,c)),0)),5)}${T(5,6,'',6)}</row>`,
+  `<row r="${h}" ht="24" customHeight="1">${['Nom','Cotisation','Reçoit en','Payé ce mois','Date','Reste','À noter'].map((t,i)=>T(h,i,t,2)).join('')}</row>`];
+ for(let r=q0;r<=q1;r++){const g=r-q0+r0,x=M[r-q0],v=x?paidOn(x,c):0,d=x&&lim<1e9&&Math.abs(v-due(x))<.005?dayOf(x,c):'',raw=`INDEX(${G}$${a}${g}:$${b}${g},1,Listes!$B$1)`,V=(i,f,val,st0,str)=>`<c r="${colL(i)+r}" s="${st0}"${str?' t="str"':''}><f>${esc(f)}</f><v>${str?esc(val):val}</v></c>`;
+  R.push(`<row r="${r}">${V(0,`${G}A${g}&""`,x?x.nom:'',7,1)}${x?V(1,`IF($A${r}="","",${G}C${g})`,r2(due(x)),16):V(1,`IF($A${r}="","",${G}C${g})`,'',16,1)}${V(2,`${G}D${g}&""`,x?recvOf(x).map(shortM).join(', '):'',7,1)}${V(3,`IF($A${r}="","",IF(${raw}>=${lim},$B${r},${raw}+0))`,x?v:'',16,!x)}${d?V(4,`IF($A${r}="","",IF(${raw}>=${lim},${raw},""))`,ser(d),15):V(4,`IF($A${r}="","",IF(${raw}>=${lim},${raw},""))`,'',15,1)}${V(5,`IF($A${r}="","",MAX(0,$B${r}-$D${r}))`,x?Math.max(0,r2(due(x)-v)):'',16,!x)}<c r="G${r}" s="10"/></row>`)}
+ const un=feuille([30,15,15,15,14,13,15],R.join(''),{dir:'portrait',view:`<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="${h}" topLeftCell="A${q0}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`,after:`<mergeCells count="1"><mergeCell ref="B2:C2"/></mergeCells><conditionalFormatting sqref="A${q0}:F${q1}"><cfRule type="expression" dxfId="0" priority="3"><formula>AND($A${q0}&lt;&gt;"",$F${q0}=0)</formula></cfRule><cfRule type="expression" dxfId="1" priority="4"><formula>AND($A${q0}&lt;&gt;"",$D${q0}&gt;0,$F${q0}&gt;0)</formula></cfRule></conditionalFormatting><dataValidations count="2"><dataValidation type="list" allowBlank="0" showErrorMessage="1" errorTitle="Mois" error="Choisissez un mois dans le menu." sqref="B2"><formula1>Listes!$A$1:$A$${n}</formula1></dataValidation><dataValidation type="decimal" operator="between" allowBlank="1" showErrorMessage="1" errorTitle="Date ou montant" error="Tapez une date (10/02/2027) ou un montant (100)." sqref="G${q0}:G${q1}"><formula1>0</formula1><formula2>${CUR()==='EUR'?70000:9999999}</formula2></dataValidation></dataValidations>`});
+ const liste=`<sheetData>${li}</sheetData>`;
+ return livreZip([['Un mois',un],['Tous les mois',grand],['Listes',liste,1]],`<definedName name="_xlnm.Print_Area" localSheetId="0">'Un mois'!$A$1:$G$${q0+M.length-1}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">'Un mois'!$${h}:$${h}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Tous les mois'!$A:$A,'Tous les mois'!$${H}:$${H}</definedName>`);
 }
 function xlsx(R){
  const x=v=>esc(String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
@@ -671,13 +718,22 @@ async function saveBlob(name,b){
  const f=new File([b],name,{type:b.type});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e.name==='AbortError')return 'annulé'}}
  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
+/* nom, cotisation et mois d'une personne ; renvoie un message si c'est impossible */
+function changer(id,nm,v,k){
+ const x=byId(id);if(!nm)return 'Le nom ne peut pas être vide.';if(dup(nm,id))return 'Ce nom existe déjà. Ajoutez une précision, par exemple « HORTENSE (MIR) ».';if(!(v>0))return 'La cotisation doit être plus grande que 0.';
+ x.nom=nm;
+ if(Math.abs(v-due(x))>.004){if(planOn()&&v>cap())return 'La cotisation ne peut pas dépasser '+F(cap())+' : c\'est le total d\'un mois.';if(planOn()&&recvOf(x)[0]<=passed())return x.nom+' a déjà reçu son argent : sa cotisation ne peut plus changer.';x.part=v/(+st.t.montant||1);if(planOn())sync()}
+ return k?moveTo(id,k):'';
+}
 function renderMover(){
  const x=edit&&sel&&byId(sel);if(!x){$('mover').innerHTML='';$('mover').className='';return}
  const a=st.plan.findIndex(mo=>people(mo)[sel]),keep=JSON.stringify([st.plan,st.fix||{}]),P0=passed();
  const o=st.plan.map((_,i)=>{const no=i===a||i<P0||!!moveTo(sel,i+1,true);[st.plan,st.fix]=JSON.parse(keep);return `<option value="${i+1}" ${no?'disabled':''}>${esc(monthName(i+1))}${i===a?' (mois actuel)':i<P0?' (déjà passé)':no?' (échange impossible)':''}</option>`}).join('');
- $('mover').className='mover';$('mover').innerHTML=`<label><b>${esc(x.nom)}</b> reçoit en ${esc(monthName(a+1))}. Nouveau mois :<select id="mvTo"><option value="">Choisir…</option>${o}</select></label><button class="primary" id="mvOk">Déplacer</button><button id="mvNo">Annuler</button>`;
+ const vu=$('mvNom')&&$('mover').dataset.id===sel?[$('mvNom').value,$('mvMt').value,$('mvTo').value]:null;
+ $('mover').className='mover';$('mover').dataset.id=sel;$('mover').innerHTML=`<h3>Modifier ${esc(x.nom)}</h3><label>Nom<input id="mvNom" autocomplete="off" value="${esc(x.nom)}"></label><label>Cotisation par mois<input id="mvMt" type="number" min="1" step="any" value="${r2(due(x))}"></label><label>Reçoit en<select id="mvTo"><option value="">${esc(monthName(a+1))} (ne pas changer)</option>${o}</select></label><button class="primary" id="mvOk">Enregistrer…</button><button id="mvNo">Fermer</button>`;
+ if(vu){$('mvNom').value=vu[0];$('mvMt').value=vu[1];$('mvTo').value=vu[2]}
  $('mvNo').onclick=()=>{sel=null;render()};
- $('mvOk').onclick=()=>{const k=+$('mvTo').value;if(!k){toast('Choisissez d\'abord un mois.',1);return}snap();const er=moveTo(sel,k);if(er){hist.pop();toast(er,1);return}toast(x.nom+' recevra en '+monthName(k)+'. Les personnes échangées ont changé de mois.');sel=null;render()};
+ $('mvOk').onclick=()=>{const id=sel,nm=$('mvNom').value.trim(),v=+$('mvMt').value,k=+$('mvTo').value;proposer('Modifier '+x.nom+' ?',()=>changer(id,nm,v,k),()=>{sel=null})};
 }
 const filtMem=()=>{const q=norm($('mQ').value);$('mem').querySelectorAll('tbody tr').forEach(r=>r.hidden=!!q&&!r.dataset.n.includes(q))};
 let addP=null;
@@ -735,38 +791,37 @@ $('rTxt').onclick=async()=>{const R=report(),L=R.rows.map(r=>R.type==='sit'?`•
 $('undo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());render()}};
 $('prevT').onclick=()=>{st.manual=Math.max(1,cur()-1);render()};
 $('nextT').onclick=()=>{st.manual=Math.min(nTours(),cur()+1);render()};
-[['sNom','nom'],['sFreq','freq'],['sDebut','debut']].forEach(([id,f])=>$(id).addEventListener('change',e=>{if(!e.target.value.trim()){toast('Ce réglage ne peut pas être vide.',1);render();return}snap();st.t[f]=f==='freq'?+e.target.value:e.target.value.trim();st.manual=null;toast('Réglage enregistré.');render()}));
+[['sNom','nom','Changer le nom de la tontine ?'],['sFreq','freq','Changer la fréquence ?'],['sDebut','debut','Changer la date du premier paiement ?']].forEach(([id,f,q])=>$(id).addEventListener('change',e=>{const v=e.target.value.trim(),el=e.target;if(!v){toast('Ce réglage ne peut pas être vide.',1);render();return}setTimeout(()=>proposer(q,()=>{st.t[f]=f==='freq'?+v:v},null,[f==='debut'?'Premier paiement : '+fr(v)+'. Toutes les échéances sont décalées.':f==='freq'?'Nouvelle fréquence : '+el.selectedOptions[0].textContent.toLowerCase()+'.':'Nouveau nom : '+v+'.']),0)}));
 /* changer la taille d'une case ne change jamais ce que chacun verse */
-$('sMontant').addEventListener('change',e=>{const v=+e.target.value;if(!(v>0)){toast('Le montant doit être plus grand que 0.',1);render();return}snap();if(planOn()){const d=st.m.map(due);st.t.montant=v;st.m.forEach((x,i)=>x.part=d[i]/v);draw();toast('Case à '+F(v)+'. Les cotisations ne changent pas ; le tirage a été refait et les mois choisis sont gardés.')}else{st.t.montant=v;toast('Réglage enregistré.')}render()});
+$('sMontant').addEventListener('change',e=>{const v=+e.target.value;if(!(v>0)){toast('Le montant doit être plus grand que 0.',1);render();return}setTimeout(()=>proposer('Changer le montant ?',()=>{if(planOn()){if(passed())return 'La tontine a commencé : le montant d\'une case ne peut plus changer.';const d=st.m.map(due);if(Math.max(...d)>v*st.t.cols)return 'Une case de '+F(v)+' est trop petite pour les cotisations actuelles.';st.t.montant=v;st.m.forEach((x,i)=>x.part=d[i]/v);draw()}else st.t.montant=v},null,planOn()?['Les cases passent à '+F(v)+'. Les cotisations ne changent pas, mais le planning est refait (les mois choisis sont gardés quand c\'est possible).']:[]),0)});
 $('sDevise').addEventListener('change',e=>{const to=e.target.value,from=CUR();if(to===from)return;snap();const cv=v=>to==='EUR'?Math.round(v/RATE*100)/100:Math.round(v*RATE);st.t.montant=cv(+st.t.montant||0);Object.keys(st.pay).forEach(k=>st.pay[k]=cv(st.pay[k]));if(st.t.frais)st.t.frais=cv(st.t.frais);if(st.plan)st.plan.flat(2).forEach(k=>k.v=cv(k.v));st.t.devise=to;render()});
 const dup=(n,id)=>st.m.some(m=>m.id!==id&&norm(m.nom)===norm(n));
 $('mem').addEventListener('change',e=>{const i=e.target,f=i.dataset.f,x=byId(i.dataset.id),later=()=>setTimeout(render,0);if(!x)return;
- if(f==='nom'){const v=i.value.trim();if(!v||dup(v,x.id)){toast(v?'Ce nom existe déjà. Ajoutez une précision, par exemple « HORTENSE (MIR) ».':'Le nom ne peut pas être vide.',1);i.value=x.nom;return}snap();x.nom=v;later();return}
- if(f==='mt'){const v=+i.value;if(!(v>0)){toast('La cotisation doit être plus grande que 0.',1);i.value=r2(due(x));return}snap();x.part=v/(+st.t.montant||1);after('Cotisation de '+x.nom+' : '+F(due(x))+' par mois.');later();return}
+ const id=x.id,val=i.value;
+ if(f==='nom'||f==='mt'||f==='fix'){if(f==='fix'&&!val){snap();delete (st.fix||{})[id];toast(x.nom+' garde son mois, mais il pourra changer si le planning est refait.');later();return}
+  setTimeout(()=>proposer('Modifier '+x.nom+' ?',()=>{const y=byId(id);return changer(id,f==='nom'?val.trim():y.nom,f==='mt'?+val:due(y),f==='fix'?+val:0)}),0);return}
  snap();
- if(f==='fix'){if(!i.value){delete (st.fix||{})[x.id];toast(x.nom+' garde son mois, mais il pourra changer au prochain tirage.')}else{const er=moveTo(x.id,+i.value);if(er){hist.pop();toast(er,1)}else toast(x.nom+' recevra en '+monthName(+i.value)+'.')}later();return}
  x[f]=(f==='ordre'||f==='part')?Math.max(f==='part'?.05:1,+i.value||1):i.value.trim();later()});
 $('mQ').oninput=filtMem;
 $('mem').addEventListener('click',e=>{const id=e.target.dataset.del;if(!id)return;const x=byId(id),paid=Object.keys(st.pay).filter(k=>k.startsWith(id+'|')).length;
- const got=planOn()&&st.plan.slice(0,passed()).some(o=>people(o)[id]);
- $('memMsg').innerHTML=`<div class="msg">Retirer ${esc(x.nom)} ?${got?' Attention : cette personne a déjà reçu son argent et doit encore ses cotisations.':paid?' Ses '+paid+' paiement'+(paid>1?'s':'')+' seront effacés : pensez à la rembourser.':''}<div class="actions"><button class="primary" id="dy">Retirer</button><button id="dn">Annuler</button></div></div>`;
- $('memMsg').scrollIntoView({block:'center'});$('dn').onclick=()=>$('memMsg').innerHTML='';
- $('dy').onclick=()=>{snap();st.m=st.m.filter(m=>m.id!==id);dropPay(id);renum();$('memMsg').innerHTML='';if(planOn())after(x.nom+' est retiré(e).');else toast(x.nom+' est retiré(e).');render()}});
+ if(planOn()&&recvOf(x)[0]<=passed()&&recvOf(x)[0]){toast(x.nom+' a déjà reçu son argent et doit encore ses cotisations : impossible de retirer cette personne.',1);return}
+ proposer('Retirer '+x.nom+' ?',()=>{st.m=st.m.filter(m=>m.id!==id);dropPay(id);renum();if(planOn())sync()})});
 const planSay=(t,err)=>{$('planMsg').innerHTML='';toast(t,err)};
 $('editPlan').onclick=()=>{edit=!edit;sel=null;$('planMsg').innerHTML='';render()};
 $('plan').addEventListener('click',e=>{const p=e.target.closest('[data-pick]');
- if(p){const id=p.dataset.pick;if(st.plan.findIndex(mo=>people(mo)[id])<passed()){toast('Ce mois est déjà passé : '+byId(id).nom+' ne peut plus être déplacé.',1);return}sel=sel===id?null:id;render()}});
+ if(p){const id=p.dataset.pick;if(st.plan.findIndex(mo=>people(mo)[id])<passed()){toast('Ce mois est déjà passé : seul le nom de '+byId(id).nom+' peut encore changer.')}sel=sel===id?null:id;render()}});
 $('redraw').onclick=()=>{$('planMsg').innerHTML='<div class="msg">Refaire le tirage ? Les mois choisis et les tours déjà passés ne changent pas.<div class="actions"><button class="primary" id="ry">Confirmer</button><button id="rn">Annuler</button></div></div>';
  $('rn').onclick=()=>{$('planMsg').innerHTML='';render()};$('ry').onclick=()=>{snap();const ok=draw();planSay(ok?'Nouveau tirage effectué.':'Nouveau tirage effectué. Certaines personnes sont partagées sur deux mois, car leurs montants ne tombent pas juste.');render()}};
-$('sCols').addEventListener('change',e=>{snap();st.t.cols=+e.target.value;st.manual=null;if(st.t.cols){const o=st.plan;st.plan=null;if(passed()&&o){st.t.cols=o[0].length;st.plan=o;hist.pop();toast('La tontine a commencé : le nombre de colonnes ne peut plus changer.',1);render();return}draw()}else st.plan=null;$('planMsg').innerHTML='';toast('Organisation changée. Le planning a été refait.');render()});
-$('sFrais').addEventListener('change',e=>{snap();st.t.frais=+e.target.value||0;render()});
+$('sCols').addEventListener('change',e=>{const v=+e.target.value,t=e.target.selectedOptions[0].textContent;setTimeout(()=>proposer('Changer l\'organisation ?',()=>{if(planOn()&&passed())return 'La tontine a commencé : l\'organisation ne peut plus changer.';const c=st.t.montant*v;if(v&&st.m.some(x=>due(x)>c+.004))return 'Avec '+v+' colonne'+(v>1?'s':'')+', certaines cotisations dépassent le total d\'un mois.';st.t.cols=v;st.plan=null;if(v)draw()},null,['Nouvelle organisation : '+t.toLowerCase()+'. Tout le planning est refait.']),0)});
+$('sFrais').addEventListener('change',e=>{const v=Math.max(0,+e.target.value||0);setTimeout(()=>proposer('Changer les frais de gestion ?',()=>{st.t.frais=v},null,['Frais retirés à chaque personne quand elle reçoit : '+F(v)+' au lieu de '+F(+st.t.frais||0)+'.']),0)});
 $('sMaxi').addEventListener('change',e=>{snap();st.t.maxi=Math.max(1,+e.target.value||23);$('planMsg').innerHTML='';render()});
 $('sAdmin').addEventListener('change',e=>{snap();st.t.admin=e.target.value.trim();render()});
 function renum(){sorted().forEach((x,i)=>x.ordre=i+1)}
 $('add').addEventListener('submit',e=>{e.preventDefault();const nm=$('aNom').value.trim(),v=+$('aPart').value;if(!nm)return;
  if(dup(nm)){toast('Ce nom existe déjà. Ajoutez une précision, par exemple « HORTENSE (MIR) ».',1);return}if(!(v>0)){toast('Indiquez une cotisation plus grande que 0.',1);return}
- snap();const x={id:uid(),nom:nm,tel:$('aTel').value.trim(),ordre:st.m.length+1,part:planOn()?v/(+st.t.montant||1):v,notes:''};st.m.push(x);$('aNom').value=$('aTel').value='';
- if(planOn()){after(nm+' est ajouté.');const p=passed();$('memMsg').innerHTML='<div class="msg ok">'+esc(nm+' est ajouté et recevra en '+recvOf(x).map(monthName).join(' et ')+'. '+lastAfter.replace(nm+' est ajouté. ','')+(p?' Il ou elle doit aussi rattraper '+(p>1?'les '+p+' mois déjà passés':'le mois déjà passé')+'.':''))+'</div>'}else toast(nm+' est ajouté.');render()});
+ const tel=$('aTel').value.trim(),nid=uid(),p=planOn()?passed():0;if(planOn()&&v>cap()){toast('La cotisation ne peut pas dépasser '+F(cap())+' : c\'est le total d\'un mois.',1);return}
+ proposer('Ajouter '+nm+' ?',()=>{st.m.push({id:nid,nom:nm,tel,ordre:st.m.length+1,part:planOn()?v/(+st.t.montant||1):v,notes:''});if(planOn())sync()},()=>{$('aNom').value=$('aTel').value=''},p?['Il ou elle doit aussi rattraper '+(p>1?'les '+p+' mois déjà passés':'le mois déjà passé')+'.']:[])});
+
 function ask(txt,fn,own){go('reg');$('confirm').innerHTML=`<div class="msg">${esc(txt)}<div class="actions"><button class="primary" id="cy">Confirmer</button><button id="cn">Annuler</button></div></div>`;setTimeout(()=>$('confirm').scrollIntoView({block:'center'}),0);$('cy').onclick=()=>{if(!own)snap();fn();$('confirm').innerHTML='';render()};$('cn').onclick=()=>$('confirm').innerHTML=''}
 $('reset').onclick=()=>ask("Remplacer vos données par l'exemple ?",()=>{st=sample()});
 $('clear').onclick=()=>ask('Supprimer tous les membres et paiements ?',()=>{st.m=[];st.pay={};st.payd={};st.manual=null;st.fix={};if(st.t.cols)st.plan=[]});
@@ -869,7 +924,7 @@ const hdrDate=h=>{if(h instanceof Date)return h;const m=/^(janv|fevr|fev|mars|av
 function guess(h,vals){
  if(hdrDate(h))return 'seance';
  const n=norm(h);
- if(/total|reste|frais|\bnet\b|controle|place dans|recoit|recevoir|reception|dernier|statut|retard|^mois$|^colonne/.test(n))return 'ignore';
+ if(/total|reste|frais|\bnet\b|controle|place dans|recoit|recevoir|reception|dernier|statut|retard|^mois$|^colonne|^paye ce|a noter|^date$/.test(n))return 'ignore';
  if(/par mois|mensuel|^montant|^cotisation|^mise|^somme/.test(n))return 'montant';
  if(!n){const f=vals.filter(v=>v!=='');return f.length&&f.every(isPhone)?'tel':f.length&&f.every(v=>typeof v==='number'&&v>=5)?'montant':'ignore'}
  if(/^(n°|no|n|#|num)\.?$/.test(n)||/ordre|rang|position|passage/.test(n)||/^tour$/.test(n))return 'ordre';
@@ -920,6 +975,16 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('on')}));
 drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)readFile(f)});
 
+/* fichier de l'application : la colonne « À noter » de la feuille « Un mois » rejoint le bon mois du grand tableau */
+let avis='';
+function reporter(T){
+ avis='';const u=T.find(t=>t.name==='Un mois'),g=T.find(t=>t.name==='Tous les mois');if(!u||!g)return;
+ const m=u.rows.find(r=>/^mois affiche/.test(norm(r[0]))),hi=u.rows.findIndex(r=>norm(r[0])==='nom'),ci=hi<0?-1:u.rows[hi].findIndex(c=>norm(c)==='a noter'),gi=g.rows.findIndex(r=>norm(r[0])==='nom');if(!m||ci<0||gi<0)return;
+ const v=hdrDate(m[1]),col=g.rows[gi].findIndex(c=>{const d=hdrDate(c);return v?d&&d.getFullYear()===v.getFullYear()&&d.getMonth()===v.getMonth():norm(c)===norm(m[1])});let k=0;
+ u.rows.slice(hi+1).forEach(r=>{const x=r[ci];if(x===''||x==null||!r[0])return;const t=g.rows.slice(gi+1).find(q=>norm(q[0])===norm(r[0]));if(t&&col>=0){t[col]=x;k++}});
+ if(k)avis=k+' paiement'+(k>1?'s':'')+' de la colonne « À noter » pour '+show(m[1]);
+ T.splice(0,T.length,g,...T.filter(t=>t!==g&&t!==u&&t.name!=='Listes'));
+}
 async function readFile(f){
  const ext=f.name.split('.').pop().toLowerCase();
  const zone=$('mapZone');zone.innerHTML='<div class="msg">Lecture de '+esc(f.name)+'…</div>';
@@ -930,6 +995,7 @@ async function readFile(f){
    throw new Error('Ancien format .'+ext+' : ouvrez-le dans '+(ext.startsWith('x')?'Excel':'Word')+' et enregistrez-le en .'+(ext.startsWith('x')?'xlsx':'docx')+', puis réessayez.');
   if(isZip){const z0=await unzip(buf);tables=z0.has('word/document.xml')?await readDocx(buf):z0.has('xl/workbook.xml')?await readXlsx(buf):null;if(!tables)throw new Error('Ce fichier ne ressemble ni à un Excel ni à un Word.')}
   else{const txt=decodeText(buf);tables=ext==='txt'&&!/[;\t]/.test(txt.split('\n')[0])?[{name:'Texte',rows:txt.split(/\r?\n/).filter(l=>l.trim()).map(splitLine)}]:readCsv(txt)}
+  reporter(tables);
   tables.forEach(t=>t.rows=t.rows.filter(r=>r.some(c=>String(c).trim()!=='')));
   tables=tables.filter(t=>t.rows.length);
   if(!tables.length)throw new Error('Aucune donnée trouvée dans ce fichier.');
@@ -977,6 +1043,7 @@ function drawMap(){
  ${A.known.length?li(`<b>${A.known.length}</b> cotisant${pl(A.known.length)} déjà dans la tontine`):''}
  ${A.news.length?li(`<b>${A.news.length}</b> nouveau${A.news.length>1?'x':''} cotisant${pl(A.news.length)} : ${list(A.news.map(r=>{const s0=(fresh()?[]:st.m).find(m=>near(m.nom,r.nom));return r.nom+' ('+F(r.mt)+')'+(s0?', ressemble à « '+s0.nom+' »':'')}))}`):''}
  ${A.cols.length?li(A.n?`<b>${A.n}</b> paiement${pl(A.n)}, pour un total de <b>${F(A.sum)}</b>`:'Aucun paiement noté dans ce fichier'):li('Pas de colonne de paiement dans ce fichier : les paiements déjà notés restent')}
+ ${avis?li('dont '+esc(avis)):''}
  ${A.chg.length?li('Cotisation modifiée : '+list(A.chg)):''}
  ${A.missing.length?li(`${A.missing.length} cotisant${pl(A.missing.length)} absent${pl(A.missing.length)} du fichier : ${list(A.missing.map(m=>m.nom))}`):''}
  ${neu!==was&&!fresh()?li('Le total passe de '+F(was)+' à '+F(neu)+' par mois : '+(planOn()?'le planning pourra changer, sauf les mois choisis et ceux déjà passés':'les montants à recevoir changent')):''}
@@ -1019,7 +1086,7 @@ function apply(){
   if(r.ordre)x.ordre=r.ordre;x.part=r.mt/(+st.t.montant||1);
   r.pay.forEach(([t,a,d])=>{const k=x.id+'|'+t;if(d)pd[k]=d;else if(Math.abs((st.pay[k]||0)-a)>.005)delete pd[k];st.pay[k]=a})});
  st.payd=pd;renum();let more='';
- if(+st.t.cols>0){if(!Array.isArray(st.plan)){st.plan=null;draw();more=' Le planning a été tiré au sort.'}else if(planIssue())more=' '+sync();else more=' Le planning n\'a pas changé.'}
+ if(+st.t.cols>0){if(!Array.isArray(st.plan)){st.plan=null;draw();more=' Le planning a été tiré au sort.'}else if(planIssue())more=' '+(sync()||'Quelques personnes ont pu changer de mois.');else more=' Le planning n\'a pas changé.'}
  imp=null;render();
  $('mapZone').innerHTML=`<div class="msg ok"><b>Import terminé.</b> ${A.news.length} ajouté${A.news.length>1?'s':''}, ${A.known.length} mis à jour, ${A.n} paiement${A.n>1?'s':''} (${F(A.sum)}).${esc(more)}<div class="actions"><button class="primary" id="seePay">Voir les paiements</button><button id="seePlan">Voir le planning</button><button id="impUndo">Annuler cet import</button></div></div>`;
  $('impUndo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());render()}$('mapZone').innerHTML='<div class="msg">Import annulé. Rien n\'a changé.</div>'};
