@@ -414,7 +414,7 @@ $('goLocal').onclick=()=>{local=true;try{localStorage.setItem('cahier-tontine-lo
 $('nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go,1)};
 $('cNow').onclick=async()=>{document.activeElement?.blur?.();await pull();maj(1)};
 /* même version de l'application pour tout le monde : recharge la page dès qu'une nouvelle version est en ligne */
-const VERSION=21;let derniere=0;
+const VERSION=22;let derniere=0;
 $('cVer').textContent='Version '+VERSION;
 async function maj(force){
  if(!/^https?:$/.test(location.protocol)||(!force&&Date.now()-derniere<60000))return;derniere=Date.now();
@@ -486,14 +486,20 @@ const maxi=()=>+st.t.maxi||23;
    et signale les incohérences ; seul le tirage au sort demandé explicitement redistribue le planning. */
 const moisDe=id=>st.plan.findIndex(mo=>mo.some(c=>c.some(k=>k.m===id)));
 const oter=(mo,id)=>mo.forEach((c,i)=>mo[i]=c.filter(k=>k.m!==id));
+/* 400 € dans une case devient 200 € dans deux cases du même mois */
+function etaler(mo,id){const full=+st.t.montant,som=c=>c.reduce((a,k)=>a+k.v,0);
+ mo.forEach(c=>c.filter(k=>k.m===id&&k.v>full+.004).forEach(e=>{while(e.v>full+.004){const L=mo.filter(d=>!d.some(k=>k.m===id)).sort((x,y)=>som(x)-som(y));if(!L.length)break;const b=Math.min(full,r2(e.v-full));L[0].push({m:id,v:b});e.v=r2(e.v-b)}}))}
 function poser(mo,id,v,avant=[],col){
  const full=+st.t.montant,som=i=>r2(mo[i].reduce((a,k)=>a+k.v,0)),I=mo.map((_,i)=>i),bits=[];let q=v;while(q>=full-.004){bits.push(full);q=r2(q-full)}if(q>.004)bits.push(q);
  const mettre=(i,b)=>{const e=mo[i].find(k=>k.m===id);e?e.v=r2(e.v+b):mo[i].push({m:id,v:b})};
  bits.forEach((b,n)=>{const der=n===bits.length-1;if(der&&col!=null){mettre(col,b);return}
-  const place=i=>som(i)+b<=full+.004,i=avant.filter(place)[0]??I.filter(i=>place(i)&&i!==col).sort((x,y)=>som(y)-som(x))[0]??I.filter(i=>i!==col).sort((x,y)=>som(x)-som(y))[0]??0;mettre(i,b)});
+  /* une personne occupe des cases différentes : jamais deux parts dans la même tant qu'il en reste une autre */
+  const place=i=>som(i)+b<=full+.004,sans=i=>i!==col&&!mo[i].some(k=>k.m===id),i=avant.filter(i=>place(i)&&sans(i))[0]??I.filter(i=>place(i)&&sans(i)).sort((x,y)=>som(y)-som(x))[0]??I.filter(sans).sort((x,y)=>som(x)-som(y))[0]??I.filter(place)[0]??I.filter(i=>i!==col).sort((x,y)=>som(x)-som(y))[0]??0;mettre(i,b)});
+ etaler(mo,id);
 }
 /* met à jour les montants dans les cases, sans changer personne de mois */
 function sync(avant={}){
+ st.plan.forEach(mo=>Object.keys(people(mo)).forEach(id=>etaler(mo,id)));
  st.fix=Object.fromEntries(Object.entries(st.fix||{}).filter(([id,k])=>byId(id)&&k<=st.plan.length));
  st.plan.forEach(mo=>mo.forEach((c,i)=>mo[i]=c.filter(k=>byId(k.m))));
  st.m.forEach(x=>{const a=moisDe(x.id);if(a<0)return;const t=place(x.id),d=due(x),o=avant[x.id];if(Math.abs(t-d)<.005)return;
