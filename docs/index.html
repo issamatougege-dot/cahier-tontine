@@ -441,6 +441,9 @@ function pack(o){
 const coupes=cols=>cols.filter(c=>c.reduce((a,k)=>a+k.v,0)>+st.t.montant+.004);
 /* place encore libre dans une case : jamais plus que ce qui reste dans le mois */
 const libreDe=(mo,col)=>Math.max(0,r2(Math.min(+st.t.montant-col.reduce((a,k)=>a+k.v,0),cap()-sum(people(mo)))));
+/* même montant dans une case = même ligne : « LESLIE - ABY » */
+const lignes=col=>{const G=[];col.forEach(k=>{const g=G.find(q=>Math.abs(q[0].v-k.v)<.005);g?g.push(k):G.push([k])});return G};
+const nomsDe=g=>g.map(k=>byId(k.m)?.nom||'?').join(' - ');
 const nbC=o=>coupes(pack(o)).length;
 /* échange de petits groupes de même somme entre deux mois, pour que les cases tombent juste */
 function affiner(mo,fige){
@@ -457,6 +460,17 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 function lowest(mo,n,tot){let c=0,l=0;mo.forEach(o=>{c+=tot-sum(o)*n;if(c<l)l=c});return r2(l)}
 const total=()=>r2(st.m.reduce((a,x)=>a+due(x),0));
 const maxi=()=>+st.t.maxi||23;
+/* caisse trop juste : quelques échanges entre deux mois suffisent souvent, inutile de tout refaire */
+function equilibrer(mo,n,fx,P0){
+ const tot=total(),C=cap(),val=()=>lowest(mo,n,tot),grp=o=>{const I=Object.keys(o).filter(id=>!fx[id]).slice(0,10),R=[[[],0]];I.forEach((a,i)=>{R.push([[a],o[a]]);I.slice(i+1).forEach(b=>R.push([[a,b],r2(o[a]+o[b])]))});return R};
+ let lo=val();
+ for(let t=0;t<6&&lo<-.01;t++){let best=null,bv=lo,bn=99;const G=mo.map(grp),S=mo.map(sum);
+  for(let i=P0;i<n;i++)for(let j=i+1;j<n;j++){const vus=new Set();for(const [g,v] of G[i])for(const [h,w] of G[j]){const d=r2(v-w);if(d<=.004||S[j]+d>C+.004)continue;const k=g.length+h.length,cle=d+'|'+k;if(vus.has(cle)&&k>=bn)continue;vus.add(cle);
+    let c=0,l=0;for(let q=0;q<n;q++){const x=q===i?S[i]-d:q===j?S[j]+d:S[q];c+=tot-x*n;if(c<l)l=c}
+    if(l>bv+.01||(Math.abs(l-bv)<=.01&&best&&k<bn)){const A={...mo[i]},B={...mo[j]};g.forEach(y=>{B[y]=A[y];delete A[y]});h.forEach(y=>{A[y]=B[y];delete B[y]});bv=l;bn=k;best=[i,j,A,B]}}}
+  if(!best)break;mo[best[0]]=best[2];mo[best[1]]=best[3];lo=r2(bv)}
+ return lo;
+}
 /* Après un ajout, un retrait ou un changement de montant : on garde l'ordre et on replace seulement ce qui change */
 function sync(){
  const C=cap(),n=Math.max(1,Math.ceil(r2(total()/C)-1e-9)),P0=Math.min(passed(),n),was={},seen={};
@@ -481,8 +495,10 @@ function sync(){
  }
  /* caisse trop juste : avancer un mois incomplet plutôt que de tout refaire */
  const libre=i=>i>=P0&&!Object.keys(mo[i]).some(id=>fx[id]);let lo=lowest(mo,n,total());
+ if(lo<-.01){const essai=mo.map(o=>({...o})),l=equilibrer(essai,n,fx,P0);if(l>=-.01){mo=essai;lo=l}}
  for(let t=0;lo<-.01&&t<4;t++){let best=null;for(let i=0;i<n;i++)if(libre(i))for(let j=i+1;j<n;j++)if(libre(j)&&room(j)>room(i)){[mo[i],mo[j]]=[mo[j],mo[i]];const v=lowest(mo,n,total());if(v>lo+.01){lo=v;best=[i,j]}[mo[i],mo[j]]=[mo[j],mo[i]]}
   if(!best)break;const [i,j]=best;[mo[i],mo[j]]=[mo[j],mo[i]]}
+ if(lo<-.01)lo=equilibrer(mo,n,fx,P0);
  if(mo.reduce((a,o)=>a+nbC(o),0)>avant)mo=affiner(mo,fx);
  st.plan=mo.map(pack);
  if(lo<-.01&&P0===0){const keep=st.plan;draw();if(lowest(st.plan.map(people),n,total())<-.01)st.plan=keep;else return 'Tout le planning est refait pour que la caisse suffise chaque mois. Les mois choisis sont gardés.'}
@@ -618,7 +634,7 @@ function renderPlan(){
  $('plan').className='plan'+(edit?' editing':'');
  let h='<thead><tr><th>Mois</th>'+Array.from({length:+st.t.cols},(_,i)=>`<th>Colonne ${i+1}</th>`).join('')+'</tr></thead><tbody>';
  st.plan.forEach((mo,i)=>{h+=`<tr class="${i+1===c?'cur':''}"><td class="mo">${esc(monthName(i+1))}</td>`;
-  mo.forEach(col=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+='<td><div class="box">'+col.map(k=>{const x=byId(k.m),cl=['chip',(st.fix||{})[k.m]?'fix':'',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return edit?`<button class="${cl}" data-pick="${esc(k.m)}">${t}</button>`:`<div class="${cl}">${t}</div>`}).join('')+(libreDe(mo,col)>.004?`<div class="chip free">Place libre<small>${F(libreDe(mo,col))}</small></div>`:'')+'</div></td>'});h+='</tr>'});
+  mo.forEach(col=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+='<td><div class="box">'+(!edit?lignes(col).map(g=>`<div class="chip ${g.some(k=>(st.fix||{})[k.m])?'fix':''}"><span>${esc(nomsDe(g))}</span><small>${F(g[0].v)}${g.length>1?' chacun':''}</small></div>`):col.map(k=>{const x=byId(k.m),cl=['chip',(st.fix||{})[k.m]?'fix':'',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return `<button class="${cl}" data-pick="${esc(k.m)}">${t}</button>`})).join('')+(libreDe(mo,col)>.004?`<div class="chip free">Place libre<small>${F(libreDe(mo,col))}</small></div>`:'')+'</div></td>'});h+='</tr>'});
  $('plan').innerHTML=h+'</tbody>';renderMover();
 }
 let view='mois',pf='';
@@ -876,8 +892,8 @@ function affiche(){
  const jour=k=>{const d=new Date(tourDay(k)+'T00:00:00');return isNaN(d)?'':d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})},U={7:'semaines',14:'quinzaines',30:'mois'}[st.t.freq]||'tours',M0=['B2:'+E+'2'];let r=4;
  [['DÉBUT',jour(1)],['FIN (DERNIER TOUR)',jour(n)],['DURÉE',n+' '+U],['NOMBRE DE TOURS',n+' tours, un par '+({7:'semaine',14:'quinzaine',30:'mois'}[st.t.freq]||'période')],['COTISANTS',st.m.length+' personnes'],['MONTANT PAR TOUR',F(total())],['MONTANT TOTAL GLOBAL',F(r2(total()*n))]].forEach(([a,b])=>{lig(r,21,T(r,1,a,23)+T(r,2,b,20)+Array.from({length:C-1},(_,i)=>T(r,i+3,'',20)).join(''));if(C>1)M0.push('C'+r+':'+E+r);r++});
  r++;lig(r,24,T(r,1,'',18)+cs(i=>T(r,i+2,'COLONNE '+(i+1),18)));r++;const N=n;
- for(let k=1;k<=N;k++,r++){const mo=st.plan[k-1]||[],q=Math.max(1,...mo.map(c=>c.length+(c.length&&libreDe(mo,c)>.004?1:0)));
-  lig(r,q===1?24:17*q+6,T(r,1,mois(k),19)+cs(i=>{const c=mo[i]||[];if(!c.length)return T(r,i+2,'Libre',21);return T(r,i+2,c.map(e=>byId(e.m)?.nom||'?').concat(libreDe(mo,c)>.004?['Place libre']:[]).join('\n'),20)}))}
+ for(let k=1;k<=N;k++,r++){const mo=st.plan[k-1]||[],q=Math.max(1,...mo.map(c=>lignes(c).reduce((a,g)=>a+(nomsDe(g).length>27?2:1),0)+(c.length&&libreDe(mo,c)>.004?1:0)));
+  lig(r,q===1?24:17*q+6,T(r,1,mois(k),19)+cs(i=>{const c=mo[i]||[];if(!c.length)return T(r,i+2,'Libre',21);return T(r,i+2,lignes(c).map(nomsDe).concat(libreDe(mo,c)>.004?['Place libre']:[]).join('\n'),20)}))}
  r++;(st.t.notes||'').split('\n').forEach(t=>{lig(r,22,t.trim()?T(r,1,t.trim(),22):'');r++});
  return livreZip([['Planning',feuille([2,31,...Array.from({length:C},()=>31)],R.join(''),{dir:'portrait',fh:1,view:'<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>',after:`<mergeCells count="${M0.length}">${M0.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>`})]],`<definedName name="_xlnm.Print_Area" localSheetId="0">Planning!$B$2:$${E}$${r-1}</definedName>`);
 }
