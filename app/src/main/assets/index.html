@@ -106,6 +106,11 @@ label input,label select{margin-top:4px}
 .mem .w{min-width:150px}
 @media(max-width:640px){.plan thead{display:none}.plan tr{display:grid;gap:5px;padding:10px;border-bottom:1px solid var(--line)}.plan td{display:block;border:0;padding:0}.plan tr.cur td.mo{padding:4px 10px;border-radius:8px}}
 .mem .a{width:110px}
+.cloud{background:var(--soft);border-bottom:1px solid var(--line);padding-block:12px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.cloud .bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.cloud form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.cloud form label{flex:1 1 230px}
+body.ro .two,body.ro #editPlan,body.ro #redraw,body.ro #undo,body.ro #restoreBtn,body.ro #goImport{display:none}
+body.ro .cell{pointer-events:none}
 </style>
 </head>
 <body>
@@ -123,6 +128,17 @@ label input,label select{margin-top:4px}
   <div class="stats" id="stats"></div>
  </div>
 </header>
+
+<section class="cloud" id="cloud">
+ <div class="wrap">
+  <form id="cForm">
+   <label>Voir la tontine en ligne : entrez votre code d'accès<input id="cCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required></label>
+   <button class="primary" id="cGo">Ouvrir la tontine</button>
+  </form>
+  <div class="bar" id="cBar" hidden><span id="cTxt" role="status"></span><span class="btns"><button id="cNow">Actualiser</button><button id="cOut">Se déconnecter</button></span></div>
+  <div id="cMsg" role="status"></div>
+ </div>
+</section>
 
 <section class="band" id="hello" style="padding-bottom:0" hidden>
  <div class="wrap"><div class="panel">
@@ -203,7 +219,7 @@ label input,label select{margin-top:4px}
    <div id="confirm"></div>
   </div>
  </div>
- <p class="wrap note">Au premier lancement, les membres affichés sont un exemple. Tout reste enregistré sur cet appareil, sans connexion. Pensez à « Sauvegarder » régulièrement.</p>
+ <p class="wrap note">Au premier lancement, les membres affichés sont un exemple. Sans code d'accès, tout reste enregistré sur cet appareil, sans connexion. Pensez à « Sauvegarder » régulièrement.</p>
 </section>
 
 <script>
@@ -229,7 +245,65 @@ let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!st||!st.t)st=sample();
 if(!st.t.devise){if(st.t.nom==='Tontine And Suxali'&&+st.t.montant===25000)st=sample();else st.t.devise='XOF'}
 let hist=[];
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}changed()};
+/* ---------- Tontine en ligne ----------
+   Le site est public : aucun nom, montant ni code n'est écrit ici. La base ne répond qu'avec un code d'accès. */
+const API='https://axkzgznwzfinucvwbdir.supabase.co/rest/v1/rpc/',PUB='sb_publishable_lyUUCKqkrxWJao4bu9XebQ_WOlyF5Ed',KEYA='cahier-tontine-acces';
+let acc=null;try{acc=JSON.parse(localStorage.getItem(KEYA))}catch(e){}
+const pure=()=>{const {manual,...r}=st;return JSON.stringify(r)};
+let base=null,timer=0,busy=false,clash=null,lastErr='';
+const keepAcc=()=>{try{acc?localStorage.setItem(KEYA,JSON.stringify(acc)):localStorage.removeItem(KEYA)}catch(e){}};
+async function rpc(f,b){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+ try{const r=await fetch(API+f,{method:'POST',headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify(b),signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);return await r.json()}finally{clearTimeout(t)}}
+const hm=d=>new Date(d).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function bar(){
+ $('cForm').hidden=!!acc;$('cForm').style.display=acc?'none':'';$('cBar').hidden=!acc;$('cBar').style.display=acc?'':'none';
+ document.body.classList.toggle('ro',!!acc&&acc.role!=='gestion');if(!acc)return;
+ $('cTxt').textContent='En ligne · '+acc.nom+(acc.role==='gestion'?'':' (consultation)')+' · '+(clash?'choix à faire ci-dessous':lastErr?(acc.dirty?'pas de connexion, vos changements partiront plus tard':'pas de connexion, dernières données connues'):acc.dirty?'enregistrement…':'à jour, dernier changement le '+hm(acc.le)+(acc.par?' par '+acc.par:''));
+}
+function changed(){if(!acc||acc.role!=='gestion'||base===null||pure()===base)return;base=pure();acc.dirty=true;keepAcc();bar();clearTimeout(timer);timer=setTimeout(push,900)}
+function take(r){const m=st.manual;st={...r.data,manual:m??null};hist=[];Object.assign(acc,{version:r.version,par:r.par,le:r.le,dirty:false});clash=null;base=pure();keepAcc();$('cMsg').innerHTML='';render();base=pure()}
+function ask2(r){clash=r;$('cMsg').innerHTML=`<div class="msg">${esc(r.par||'Une autre personne')} a aussi modifié la tontine le ${esc(hm(r.le))}. Quelle version garder ?<div class="actions"><button class="primary" id="kOn">Garder la version en ligne</button><button id="kMe">Garder la version de cet appareil</button></div></div>`;
+ $('kOn').onclick=()=>{take(clash);bar()};$('kMe').onclick=()=>{acc.version=clash.version;acc.dirty=true;clash=null;$('cMsg').innerHTML='';keepAcc();push()};bar()}
+async function push(){
+ if(!acc||!acc.dirty||clash)return;if(busy){timer=setTimeout(push,900);return}
+ busy=true;const sent=pure();
+ try{const r=await rpc('cahier_tontine_ecrire',{p_code:acc.code,p_version:acc.version,p_data:JSON.parse(sent)});lastErr='';
+  if(!acc)return;if(!r){lost();return}
+  if(r.conflit)ask2(r);
+  else if(r.erreur){$('cMsg').innerHTML='<div class="msg err">Enregistrement refusé : '+(r.erreur==='lecture_seule'?'ce code permet seulement de consulter.':'les données sont incomplètes.')+'</div>'}
+  else{Object.assign(acc,{version:r.version,le:r.le,par:acc.nom,dirty:pure()!==sent});keepAcc();if(acc.dirty)timer=setTimeout(push,900)}
+ }catch(e){lastErr='x'}finally{busy=false;bar()}
+}
+async function pull(){
+ if(!acc||busy||clash)return;if(acc.dirty)return push();
+ busy=true;const at=pure();
+ try{const r=await rpc('cahier_tontine_lire',{p_code:acc.code,p_version:acc.version});lastErr='';
+  if(!acc)return;if(!r){lost();return}
+  acc.role=r.role;acc.nom=r.nom;
+  if(r.data){if(pure()!==at||acc.dirty)acc.dirty?ask2(r):0;else if(!/^(INPUT|SELECT)$/.test(document.activeElement?.tagName||''))take(r)}
+  keepAcc();
+ }catch(e){lastErr='x'}finally{busy=false;bar()}
+}
+function lost(){acc=null;base=null;keepAcc();st=sample();hist=[];render();bar();$('cMsg').innerHTML='<div class="msg err">Ce code n\'est plus valable. Demandez un nouveau code à la personne qui gère la tontine.</div>'}
+$('cForm').addEventListener('submit',async e=>{e.preventDefault();const code=$('cCode').value.trim();$('cGo').disabled=true;$('cMsg').innerHTML='<div class="msg">Ouverture…</div>';
+ try{const r=await rpc('cahier_tontine_lire',{p_code:code,p_version:0});
+  if(!r)$('cMsg').innerHTML='<div class="msg err">Code inconnu. Vérifiez les 16 lettres et chiffres.</div>';
+  else{const mine=st.t.nom!=='Tontine And Suxali'&&st.m.length&&r.role==='gestion'?pure():null;$('cCode').value='';
+   acc={code,role:r.role,nom:r.nom,version:r.version,par:r.par,le:r.le,dirty:false};
+   if(mine&&!same(JSON.parse(mine),r.data)){base=mine;keepAcc();clash=r;ask2(r);$('cMsg').querySelector('.msg').firstChild.textContent='Cet appareil contient déjà une tontine différente de celle en ligne. Quelle version garder ?';render()}
+   else take(r);bar();scrollTo(0,0)}
+ }catch(e){$('cMsg').innerHTML='<div class="msg err">Pas de connexion. Vérifiez Internet, puis réessayez.</div>'}finally{$('cGo').disabled=false}});
+const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
+const same=(a,b)=>{const f=x=>{const {manual,...r}=x;return JSON.stringify(canon(r))};return f(a)===f(b)};
+$('cNow').onclick=()=>{document.activeElement?.blur?.();pull()};
+$('cOut').onclick=()=>{const d=acc.dirty;$('cMsg').innerHTML=`<div class="msg">Se déconnecter ? ${d?'Attention : vos derniers changements ne sont pas encore enregistrés en ligne et seront perdus.':'La tontine reste en ligne et sera effacée de cet appareil.'}<div class="actions"><button class="primary" id="oy">Se déconnecter</button><button id="on">Annuler</button></div></div>`;
+ $('on').onclick=()=>$('cMsg').innerHTML='';$('oy').onclick=()=>{acc=null;base=null;clash=null;clearTimeout(timer);keepAcc();st=sample();hist=[];$('cMsg').innerHTML='';render();bar()}};
+/* consultation : aucun geste ne modifie la tontine */
+['click','change','submit','drop'].forEach(t=>document.addEventListener(t,e=>{if(acc&&acc.role!=='gestion'&&e.target.closest?.('#grid,#plan,#editPlan,#redraw,#undo,#restore,#restoreBtn,.two')){e.preventDefault();e.stopImmediatePropagation()}},true));
+setInterval(()=>{if(!document.hidden)pull()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();else if(acc?.dirty)push()});
+addEventListener('online',pull);
 const snap=()=>{hist.push(JSON.stringify(st));if(hist.length>30)hist.shift()};
 
 const sorted=()=>[...st.m].sort((a,b)=>(a.ordre||999)-(b.ordre||999));
@@ -362,7 +436,7 @@ function renderPlan(){
 }
 let addP=null;
 function render(){
- $('hello').hidden=st.t.nom!=='Tontine And Suxali';
+ $('hello').hidden=st.t.nom!=='Tontine And Suxali'||!!acc;
  const M=sorted(),n=nTours(),c=cur(),P=planOn();renderPlan();
  const isBen=(x,i,s)=>P?!!people(st.plan[s-1])[x.id]:i===s-1;
  $('tName').textContent=st.t.nom||'Tontine';
@@ -660,8 +734,8 @@ function apply(){
  $('mapZone').innerHTML=`<div class="msg ok">Import réussi : ${added} membre${added>1?'s':''} ajouté${added>1?'s':''}, ${updated} mis à jour, ${paid} paiement${paid>1?'s':''} reporté${paid>1?'s':''} dans le cahier.</div>`;
  imp=null;render();
 }
-window.__test={sync,lowest,cap,maxi,readFile,draw,moveTo,people,render,get st(){return st},apply:()=>apply()};
-render();
+window.__test={sync,lowest,cap,maxi,readFile,draw,moveTo,people,render,pull,push,get acc(){return acc},get st(){return st},apply:()=>apply()};
+render();base=pure();bar();pull();
 }
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
