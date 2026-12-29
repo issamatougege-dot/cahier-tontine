@@ -183,6 +183,7 @@ body.gate .cloud{background:var(--bg);border:0}body.gate .cloud form{display:gri
    <button class="primary" id="cGo">Ouvrir la tontine</button>
   </form>
   <div class="bar" id="cBar" hidden><span id="cTxt" role="status"></span><span class="btns"><button id="cNow">Actualiser</button><button id="cOut">Se déconnecter</button></span></div>
+  <div id="cVer" style="font-size:13px;color:var(--mute);margin-top:4px"></div>
   <div id="cMsg" role="status"></div>
   <p class="gonly" style="max-width:460px;margin:22px auto 0;text-align:center"><button class="link" id="goLocal">Essayer sans code, avec un exemple</button></p>
  </div>
@@ -371,7 +372,7 @@ function bar(){
  document.body.classList.toggle('ro',!!acc&&acc.role!=='gestion');document.body.classList.toggle('gate',!acc&&!local);if(!acc)return;
  $('cTxt').textContent='En ligne · '+acc.nom+(acc.role==='gestion'?'':' (consultation)')+' · '+(clash?'choix à faire ci-dessous':lastErr?(acc.dirty?'pas de connexion, vos changements partiront plus tard':'pas de connexion, dernières données connues'):acc.dirty?'enregistrement…':'à jour, dernier changement le '+hm(acc.le)+(acc.par?' par '+acc.par:''));
 }
-function changed(){if(!acc||acc.role!=='gestion'||base===null||pure()===base)return;base=pure();acc.dirty=true;keepAcc();bar();clearTimeout(timer);timer=setTimeout(push,900)}
+function changed(){if(!acc||acc.role!=='gestion'||base===null||pure()===base)return;base=pure();acc.dirty=true;keepAcc();bar();clearTimeout(timer);timer=setTimeout(push,300)}
 function take(r){const m=st.manual;st={...r.data,manual:m??null};hist=[];Object.assign(acc,{version:r.version,par:r.par,le:r.le,dirty:false});clash=null;base=pure();keepAcc();$('cMsg').innerHTML='';render();base=pure()}
 function ask2(r){clash=r;$('cMsg').innerHTML=`<div class="msg">${esc(r.par||'Une autre personne')} a aussi modifié la tontine le ${esc(hm(r.le))}. Quelle version garder ?<div class="actions"><button class="primary" id="kOn">Garder la version en ligne</button><button id="kMe">Garder la version de cet appareil</button></div></div>`;
  $('kOn').onclick=()=>{take(clash);bar()};$('kMe').onclick=()=>{acc.version=clash.version;acc.dirty=true;clash=null;$('cMsg').innerHTML='';keepAcc();push()};bar()}
@@ -391,7 +392,7 @@ async function pull(){
  try{const r=await rpc('cahier_tontine_lire',{p_code:acc.code,p_version:acc.version});lastErr='';
   if(!acc)return;if(!r){lost();return}
   acc.role=r.role;acc.nom=r.nom;
-  if(r.data){if(pure()!==at||acc.dirty)acc.dirty?ask2(r):0;else if(!$('dlg').open&&!(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'')&&document.activeElement.closest('.edz,#grid')))take(r)}
+  if(r.data){if(pure()!==at||acc.dirty)acc.dirty?ask2(r):0;else if(!$('dlg').open&&!(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'')&&document.activeElement.closest('.edz,#grid'))){take(r);if(r.par&&acc)toast('Mise à jour reçue : changement fait par '+r.par+'.')}}
   keepAcc();
  }catch(e){lastErr='x'}finally{busy=false;bar()}
 }
@@ -408,12 +409,25 @@ const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromE
 const same=(a,b)=>{const f=x=>{const {manual,...r}=x;return JSON.stringify(canon(r))};return f(a)===f(b)};
 $('goLocal').onclick=()=>{local=true;try{localStorage.setItem('cahier-tontine-local','1')}catch(e){}bar();render();scrollTo(0,0)};
 $('nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go,1)};
-$('cNow').onclick=()=>{document.activeElement?.blur?.();pull()};
+$('cNow').onclick=async()=>{document.activeElement?.blur?.();await pull();maj(1)};
+/* même version de l'application pour tout le monde : recharge la page dès qu'une nouvelle version est en ligne */
+const VERSION=19;let derniere=0;
+$('cVer').textContent='Version '+VERSION;
+async function maj(force){
+ if(!/^https?:$/.test(location.protocol)||(!force&&Date.now()-derniere<60000))return;derniere=Date.now();
+ try{const n=+((await(await fetch('sw.js?t='+Date.now(),{cache:'no-store'})).text()).match(/tontine-v(\d+)/)||[])[1];if(!(n>VERSION))return;
+  const occupe=!force&&(edit||sel||imp)||busy||clash||acc?.dirty||$('dlg').open||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
+  let vu=0;try{vu=+sessionStorage.getItem('maj')||0}catch(e){}
+  if(!occupe&&vu!==n){try{sessionStorage.setItem('maj',n)}catch(e){return}await fetch(location.pathname,{cache:'reload'});location.reload();return}
+  $('cVer').innerHTML='<b>Nouvelle version disponible.</b> <button id="cMaj">Mettre à jour</button>';$('cMaj').onclick=async()=>{if(acc?.dirty)await push();try{await fetch(location.pathname,{cache:'reload'})}catch(e){}location.reload()};
+ }catch(e){}
+}
+setInterval(()=>{if(!document.hidden)maj()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)maj()});
 $('cOut').onclick=()=>{const d=acc.dirty;$('cMsg').innerHTML=`<div class="msg">Se déconnecter ? ${d?'Attention : vos derniers changements ne sont pas encore enregistrés en ligne et seront perdus.':'La tontine reste en ligne et sera effacée de cet appareil.'}<div class="actions"><button class="primary" id="oy">Se déconnecter</button><button id="on">Annuler</button></div></div>`;
  $('on').onclick=()=>$('cMsg').innerHTML='';$('oy').onclick=()=>{rpc('cahier_tontine_sortir',{p_code:acc.code}).catch(()=>{});acc=null;base=null;clash=null;clearTimeout(timer);local=false;try{localStorage.removeItem('cahier-tontine-local')}catch(e){}keepAcc();st=sample();hist=[];$('cMsg').innerHTML='';go('plan');render();bar();scrollTo(0,0)}};
 /* consultation : aucun geste ne modifie la tontine */
 ['click','change','submit','drop'].forEach(t=>document.addEventListener(t,e=>{if(acc&&acc.role!=='gestion'&&e.target.closest?.('#grid,#plan,#editPlan,#redraw,#undo,#restore,#restoreBtn,.edz')){e.preventDefault();e.stopImmediatePropagation()}},true));
-setInterval(()=>{if(!document.hidden)pull()},30000);
+setInterval(()=>{if(!document.hidden)pull()},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();else if(acc?.dirty)push()});
 addEventListener('online',pull);
 const snap=()=>{hist.push(JSON.stringify(st));if(hist.length>30)hist.shift()};
@@ -1125,7 +1139,7 @@ function apply(){
  $('seePay').onclick=()=>go('pay',1);$('seePlan').onclick=()=>go('plan',1);toast('Import terminé.');$('mapZone').scrollIntoView({block:'center'});
 }
 window.__test={incoherences,aPlacer,moisDe,pack,coupes,nbC,affiche,modele,analyse,go,report,xlsx,passed,sync,lowest,cap,maxi,readFile,draw,moveTo,people,render,pull,push,get acc(){return acc},get st(){return st},apply:()=>apply()};
-render();go(tab);base=pure();bar();pull();
+render();go(tab);base=pure();bar();pull();maj(1);
 }
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
