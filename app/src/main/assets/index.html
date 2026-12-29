@@ -104,6 +104,8 @@ label input,label select{margin-top:4px}
 .chip.free{border-style:dashed;color:var(--mute);font-weight:400}
 .editing .chip{cursor:pointer;min-height:44px}
 .editing .chip.sel{outline:3px solid var(--green)}
+.g-ech .chip:not(.sel):not(.free){border:2px dashed var(--green)}.ici{display:block;width:100%;min-height:44px;margin-top:5px;border:2px dashed var(--green);background:color-mix(in srgb,var(--green) 9%,transparent);color:var(--ink);font-weight:700;font-size:14px;padding:6px}
+.plan td.vise .box{outline:3px solid var(--green);border-radius:10px}.mover .gros{flex:1 1 150px;min-height:48px}
 .go{min-height:40px;padding:6px 10px;margin-top:6px;font-size:14px}
 .two.wide{grid-template-columns:minmax(0,1fr)}
 .wide .mem .nm{min-width:170px}.wide .mem .hide{min-width:120px}
@@ -411,7 +413,7 @@ $('goLocal').onclick=()=>{local=true;try{localStorage.setItem('cahier-tontine-lo
 $('nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go,1)};
 $('cNow').onclick=async()=>{document.activeElement?.blur?.();await pull();maj(1)};
 /* même version de l'application pour tout le monde : recharge la page dès qu'une nouvelle version est en ligne */
-const VERSION=19;let derniere=0;
+const VERSION=20;let derniere=0;
 $('cVer').textContent='Version '+VERSION;
 async function maj(force){
  if(!/^https?:$/.test(location.protocol)||(!force&&Date.now()-derniere<60000))return;derniere=Date.now();
@@ -543,8 +545,8 @@ function moveTo(id,k,col,ech){
  if((a>=0&&a<P0)||k<=P0)return 'Un mois déjà passé ne peut plus être modifié.';
  if(ech&&a<0)return 'Placez d\'abord cette personne dans un mois, puis faites l\'échange.';
  const B=st.plan[k-1],av=a===k-1?B.map((c,i)=>c.some(q=>q.m===id)?i:-1).filter(i=>i>=0):[],avA=a>=0?st.plan[a].map((c,i)=>c.some(q=>q.m===id)?i:-1).filter(i=>i>=0):[],avE=ech?B.map((c,i)=>c.some(q=>q.m===ech)?i:-1).filter(i=>i>=0):av;
- st.plan.forEach(mo=>oter(mo,id));if(ech){oter(B,ech);poser(st.plan[a],ech,due(byId(ech)),avA);st.fix={...st.fix,[ech]:a+1}}
- poser(B,id,due(x),avE,col);st.fix={...st.fix,[id]:k};return '';
+ st.plan.forEach(mo=>oter(mo,id));if(ech){oter(B,ech);poser(st.plan[a],ech,due(byId(ech)),avA,avA.length===1?avA[0]:null);st.fix={...st.fix,[ech]:a+1}}
+ poser(B,id,due(x),avE,col??(ech&&avE.length===1?avE[0]:null));st.fix={...st.fix,[id]:k};return '';
 }
 function autoTour(){
  const d0=new Date(st.t.debut+'T00:00:00'),now=new Date(ymd(new Date())+'T00:00:00');
@@ -580,7 +582,7 @@ const toast=(t,err)=>{const e=$('toast');e.textContent=t;e.className=err?'err':'
 let tab='plan';try{tab=sessionStorage.getItem('cahier-tontine-tab')||'plan'}catch(e){}
 function go(t,top){tab=t;try{sessionStorage.setItem('cahier-tontine-tab',t)}catch(e){}document.querySelectorAll('[data-tab]').forEach(e=>e.classList.toggle('off',e.dataset.tab!==t));document.querySelectorAll('#nav [data-go]').forEach(b=>b.dataset.go===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  if(top){const n=$('nav');if(n.getBoundingClientRect().top<=1||t!=='plan')scrollTo(0,n.previousElementSibling.offsetTop+n.previousElementSibling.offsetHeight-(t==='plan'?1e5:0))}}
-let edit=false,sel=null;
+let edit=false,sel=null,geste='';/* geste : '' fiche, 'ech' échanger, 'case' changer de case */
 /* essaie la modification, montre ses conséquences, puis n'enregistre que si la personne confirme */
 const etat=()=>({n:nTours(),tot:total(),P:planOn(),inc:incoherences().map(q=>q.t),m:Object.fromEntries(st.m.map(x=>[x.id,{nom:x.nom,v:r2(due(x)),r:recvOf(x).map(monthName).join(' et '),net:net(x),x:lateOf(x).reduce((a,l)=>a+l[1],0),p:Object.keys(st.pay).filter(k=>k.startsWith(x.id+'|')).length}]))});
 function proposer(titre,mut,fin,plus=[]){
@@ -611,14 +613,14 @@ const ecart=(v,m,c)=>v>m+.004?`<span class="${c} over">${F(v)} : ${F(v-m)} de tr
 function renderPlan(){
  const on=planOn();$('planSec').hidden=!on;if(!on)return;
  const full=+st.t.montant,c=cur(),n=nTours(),adm=st.t.admin||'administrateur';
- $('editPlan').textContent=edit?'Terminer les modifications':"Modifier les noms, montants ou mois ("+adm+')';$('editPlan').className=edit?'primary':'';
- $('planHint').textContent=edit?'Touchez un nom pour changer le nom, la cotisation, le mois ou la colonne. L\'application ne déplace que la personne choisie, et surligne ce qui ne tombe pas juste.':`${n} mois, ${st.t.cols} colonne${st.t.cols>1?'s':''} de ${F(full)}. Chaque personne reçoit sa cotisation mensuelle × ${n}, moins ${F(+st.t.frais||0)} de frais.`;
+ $('editPlan').textContent=edit?'Terminer les modifications':"Échanger ou modifier les noms ("+adm+')';$('editPlan').className=edit?'primary':'';
+ $('planHint').textContent=edit?'Touchez un nom, puis choisissez : l\'échanger avec un autre nom, le mettre dans une autre case, ou changer sa cotisation. Sur ordinateur, vous pouvez aussi faire glisser un nom sur un autre. L\'application ne déplace personne d\'autre.':`${n} mois, ${st.t.cols} colonne${st.t.cols>1?'s':''} de ${F(full)}. Chaque personne reçoit sa cotisation mensuelle × ${n}, moins ${F(+st.t.frais||0)} de frais.`;
  const X=incoherences();$('inco').innerHTML=X.length?`<div class="inco"><h3>${X.length} incohérence${X.length>1?'s':''} à corriger</h3><p>Personne n'a été déplacé. Touchez une ligne pour aller au bon endroit : en rouge, il y a trop ; en jaune, il manque.</p>${X.map(q=>`<button class="ln" ${q.id?`data-pl="${esc(q.id)}"`:`data-mo="${q.i}"`}>${esc(q.t)}</button>`).join('')}</div>`:'<div class="inco okk"><h3 style="margin:0">Planning cohérent : toutes les cases sont justes.</h3></div>';
  $('moisBtn').hidden=!edit;$('moisMoins').disabled=!!st.plan[n-1]?.flat().length||n<2;
- $('plan').className='plan'+(edit?' editing':'');
+ if(!edit||!sel)geste='';$('plan').className='plan'+(edit?' editing':'')+(geste?' g-'+geste:'');const vis=geste==='case'&&byId(sel);
  let h='<thead><tr><th>Mois</th>'+Array.from({length:+st.t.cols},(_,i)=>`<th>Colonne ${i+1}</th>`).join('')+'</tr></thead><tbody>';
  st.plan.forEach((mo,i)=>{h+=`<tr id="mo${i}" class="${i+1===c?'cur':''}"><td class="mo">${esc(monthName(i+1))}${ecart(sum(people(mo)),cap(),'mt')}</td>`;
-  mo.forEach(col=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+=`<td><div class="box ${v>full+.004?'over':v<full-.004&&v>0?'under':''}">`+(!edit?lignes(col).map(g=>`<div class="chip"><span>${esc(nomsDe(g))}</span><small>${F(g[0].v)}${g.length>1?' chacun':''}</small></div>`):col.map(k=>{const x=byId(k.m),cl=['chip',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return `<button class="${cl}" data-pick="${esc(k.m)}">${t}</button>`})).join('')+(v<.004?`<div class="chip free">Place libre<small>${F(full)}</small></div>`:Math.abs(v-full)>.004?`<em>${v>full?F(v)+' : '+F(v-full)+' de trop':F(v)+' : il manque '+F(full-v)}</em>`:'')+'</div></td>'});h+='</tr>'});
+  mo.forEach((col,ci)=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+=`<td data-case="${i}|${ci}"><div class="box ${v>full+.004?'over':v<full-.004&&v>0?'under':''}">`+(!edit?lignes(col).map(g=>`<div class="chip" data-voir="${esc(g[0].m)}"><span>${esc(nomsDe(g))}</span><small>${F(g[0].v)}${g.length>1?' chacun':''}</small></div>`):col.map(k=>{const x=byId(k.m),cl=['chip',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return `<button class="${cl}" data-pick="${esc(k.m)}" draggable="true">${t}</button>`})).join('')+(v<.004?`<div class="chip free">Place libre<small>${F(full)}</small></div>`:Math.abs(v-full)>.004?`<em>${v>full?F(v)+' : '+F(v-full)+' de trop':F(v)+' : il manque '+F(full-v)}</em>`:'')+(vis&&i>=passed()&&!(col.length===1&&col[0].m===sel)?`<button class="ici" data-ici="${i}|${ci}">Mettre ${esc(vis.nom)} ici</button>`:'')+'</div></td>'});h+='</tr>'});
  $('plan').innerHTML=h+'</tbody>';renderMover();
 }
 let view='mois',pf='';
@@ -748,21 +750,29 @@ async function saveBlob(name,b){
  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 /* nom, cotisation et mois d'une personne ; renvoie un message si c'est impossible */
-function changer(id,nm,v,k,col,ech){
+function changer(id,nm,v,k){
  const x=byId(id);if(!nm)return 'Le nom ne peut pas être vide.';if(dup(nm,id))return 'Ce nom existe déjà. Ajoutez une précision, par exemple « HORTENSE (MIR) ».';if(!(v>0))return 'La cotisation doit être plus grande que 0.';
  x.nom=nm;
  if(Math.abs(v-due(x))>.004){if(planOn()&&v>cap())return 'La cotisation ne peut pas dépasser '+F(cap())+' : c\'est le total d\'un mois.';if(planOn()&&moisDe(id)>=0&&moisDe(id)<passed())return x.nom+' a déjà reçu son argent : sa cotisation ne peut plus changer.';x.part=v/(+st.t.montant||1);if(planOn())sync()}
- return k||col!=null||ech?moveTo(id,k||moisDe(id)+1,col,ech):'';
+ return k?moveTo(id,k):'';
 }
 function renderMover(){
  const x=edit&&sel&&byId(sel);if(!x){$('mover').innerHTML='';$('mover').className='';return}
- const a=moisDe(sel),P0=passed(),C=+st.t.cols,vu=$('mvNom')&&$('mover').dataset.id===sel?['mvNom','mvMt','mvTo','mvCol','mvEx'].map(i=>$(i).value):null;
- $('mover').className='mover';$('mover').dataset.id=sel;$('mover').innerHTML=`<h3>Modifier ${esc(x.nom)}</h3><label>Nom<input id="mvNom" autocomplete="off" value="${esc(x.nom)}"></label><label>Cotisation par mois<input id="mvMt" type="number" min="1" step="any" value="${r2(due(x))}"></label><label>Reçoit en<select id="mvTo"><option value="">${a<0?'À placer : choisir un mois':esc(monthName(a+1))+' (ne pas changer)'}</option>${st.plan.map((mo,i)=>{const r=r2(cap()-sum(people(mo)));return `<option value="${i+1}" ${i===a||i<P0?'disabled':''}>${esc(monthName(i+1))}${i===a?' (actuel)':i<P0?' (déjà passé)':r>.004?' : '+F(r)+' de libre':r<-.004?' : '+F(-r)+' de trop':' : complet'}</option>`}).join('')}</select></label><label>Colonne<select id="mvCol"><option value="">Automatique</option>${Array.from({length:C},(_,i)=>`<option value="${i}">Colonne ${i+1}</option>`).join('')}</select></label><label>Échanger avec<select id="mvEx"></select></label><button class="primary" id="mvOk">Enregistrer…</button><button id="mvNo">Fermer</button>`;
- const ex=()=>{const k=+$('mvTo').value,ids=k&&a>=0?Object.keys(people(st.plan[k-1])):[];$('mvEx').innerHTML='<option value="">'+(k?'Personne':'Choisissez d\'abord un mois')+'</option>'+ids.map(i=>`<option value="${esc(i)}">${esc(byId(i)?.nom||'?')} (${F(due(byId(i)))})</option>`).join('');$('mvEx').disabled=!ids.length};
- if(vu){$('mvNom').value=vu[0];$('mvMt').value=vu[1];$('mvTo').value=vu[2];$('mvCol').value=vu[3]}ex();if(vu)$('mvEx').value=vu[4];if($('mvEx').selectedIndex<0)$('mvEx').value='';$('mvTo').onchange=ex;
+ const a=moisDe(sel),P0=passed();
+ $('mover').className='mover';
+ if(geste){$('mover').dataset.id='';$('mover').innerHTML=`<h3>${geste==='ech'?'Touchez le nom à échanger avec '+esc(x.nom):'Touchez « Mettre '+esc(x.nom)+' ici » dans la nouvelle case'}</h3><button id="mvAnn">Annuler</button>`;$('mvAnn').onclick=()=>{geste='';if(moisDe(sel)<0)sel=null;render()};return}
+ const vu=$('mvNom')&&$('mover').dataset.id===sel?['mvNom','mvMt','mvTo'].map(i=>$(i).value):null,fige=a>=0&&a<P0;
+ $('mover').dataset.id=sel;$('mover').innerHTML=`<h3>${esc(x.nom)}${a<0?'':' · '+esc(monthName(a+1))}</h3>${fige?'':`${a<0?'':'<button class="primary gros" id="mvEch">Échanger avec un autre nom</button>'}<button class="${a<0?'primary ':''}gros" id="mvCase">Mettre dans une autre case</button>`}<label>Nom<input id="mvNom" autocomplete="off" value="${esc(x.nom)}"></label><label>Cotisation par mois<input id="mvMt" type="number" min="1" step="any" value="${r2(due(x))}"></label><label>Reçoit en<select id="mvTo"><option value="">${a<0?'À placer : choisir un mois':esc(monthName(a+1))+' (ne pas changer)'}</option>${st.plan.map((mo,i)=>{const r=r2(cap()-sum(people(mo)));return `<option value="${i+1}" ${i===a||i<P0?'disabled':''}>${esc(monthName(i+1))}${i===a?' (actuel)':i<P0?' (déjà passé)':r>.004?' : '+F(r)+' de libre':r<-.004?' : '+F(-r)+' de trop':' : complet'}</option>`}).join('')}</select></label><button class="primary" id="mvOk">Enregistrer…</button><button id="mvNo">Fermer</button>`;
+ if(vu){$('mvNom').value=vu[0];$('mvMt').value=vu[1];$('mvTo').value=vu[2]}
+ if($('mvEch'))$('mvEch').onclick=()=>{geste='ech';render()};if($('mvCase'))$('mvCase').onclick=()=>{geste='case';render()};
  $('mvNo').onclick=()=>{sel=null;render()};
- $('mvOk').onclick=()=>{const id=sel,nm=$('mvNom').value.trim(),v=+$('mvMt').value,k=+$('mvTo').value,c=$('mvCol').value,e=$('mvEx').value;proposer('Modifier '+x.nom+' ?',()=>changer(id,nm,v,k,c===''?null:+c,e||null),()=>{sel=null})};
+ $('mvOk').onclick=()=>{const id=sel,nm=$('mvNom').value.trim(),v=+$('mvMt').value,k=+$('mvTo').value;proposer('Modifier '+x.nom+' ?',()=>changer(id,nm,v,k),()=>{sel=null})};
 }
+/* échange de deux personnes, ou nouvelle case pour une seule */
+const fini=()=>{sel=null;geste=''};
+function echanger(a,b){if(a===b)return;const A=byId(a),B=byId(b);if(moisDe(b)<passed()||moisDe(a)<passed()){toast('Un mois déjà passé ne peut plus être modifié.',1);return}
+ proposer('Échanger '+A.nom+' et '+B.nom+' ?',()=>moveTo(a,moisDe(b)+1,null,b),fini,[A.nom+' prend la place de '+B.nom+', et '+B.nom+' prend la place de '+A.nom+'. Chacun garde sa cotisation.'])}
+function affecter(id,q){const [i,c]=q.split('|').map(Number),x=byId(id);proposer('Changer '+x.nom+' de case ?',()=>moveTo(id,i+1,c),fini,[x.nom+' ira en '+monthName(i+1)+', colonne '+(c+1)+'.'])}
 const filtMem=()=>{const q=norm($('mQ').value);$('mem').querySelectorAll('tbody tr').forEach(r=>r.hidden=!!q&&!r.dataset.n.includes(q))};
 let addP=null;
 function render(){
@@ -837,11 +847,22 @@ $('mem').addEventListener('click',e=>{const id=e.target.dataset.del;if(!id)retur
  proposer('Retirer '+x.nom+' ?',()=>{st.m=st.m.filter(m=>m.id!==id);dropPay(id);renum();if(planOn())sync()})});
 const planSay=(t,err)=>{$('planMsg').innerHTML='';toast(t,err)};
 $('editPlan').onclick=()=>{edit=!edit;sel=null;$('planMsg').innerHTML='';render()};
-$('inco').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ro=acc&&acc.role!=='gestion';if(!ro&&!edit)edit=true;if(b.dataset.pl&&!ro)sel=b.dataset.pl;render();(b.dataset.mo!=null?$('mo'+b.dataset.mo):$('mover'))?.scrollIntoView({block:'center',behavior:'smooth'})};
+$('inco').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ro=acc&&acc.role!=='gestion';if(!ro&&!edit)edit=true;if(b.dataset.pl&&!ro){sel=b.dataset.pl;geste='case'}render();(b.dataset.mo!=null?$('mo'+b.dataset.mo):$('mover'))?.scrollIntoView({block:'center',behavior:'smooth'})};
 $('moisPlus').onclick=()=>proposer('Ajouter un mois à la fin ?',()=>{st.plan.push(Array.from({length:+st.t.cols},()=>[]))});
 $('moisMoins').onclick=()=>proposer('Retirer le dernier mois ?',()=>{if(st.plan[st.plan.length-1].flat().length)return 'Ce mois n\'est pas vide.';const n=st.plan.length;if(Object.keys(st.pay).some(k=>+k.split('|')[1]>=n))return 'Des paiements sont déjà notés pour ce mois.';st.plan.pop()});
-$('plan').addEventListener('click',e=>{const p=e.target.closest('[data-pick]');
- if(p){const id=p.dataset.pick;if(moisDe(id)<passed()){toast('Ce mois est déjà passé : seul le nom de '+byId(id).nom+' peut encore changer.')}sel=sel===id?null:id;render()}});
+$('plan').addEventListener('click',e=>{
+ const v=e.target.closest('[data-voir]');if(v){if(acc&&acc.role!=='gestion')return;const id=v.dataset.voir,y=v.getBoundingClientRect().top;edit=true;sel=id;geste='';render();const n=$('plan').querySelector(`[data-pick="${CSS.escape(id)}"]`);if(n)scrollBy(0,n.getBoundingClientRect().top-y);return}
+ const ici=e.target.closest('[data-ici]');if(ici)return affecter(sel,ici.dataset.ici);
+ const p=e.target.closest('[data-pick]');if(!p)return;const id=p.dataset.pick;
+ if(geste==='ech'&&sel){if(id===sel){geste='';render()}else echanger(sel,id);return}
+ if(moisDe(id)<passed())toast('Ce mois est déjà passé : seul le nom de '+byId(id).nom+' peut encore changer.');
+ geste='';sel=sel===id?null:id;render()});
+/* ordinateur : glisser un nom sur un autre nom (échange) ou dans une case */
+{let g=null;const P=$('plan'),off=()=>P.querySelectorAll('.vise').forEach(x=>x.classList.remove('vise'));
+P.addEventListener('dragstart',e=>{const p=e.target.closest?.('[data-pick]');if(!p||!edit)return;g=p.dataset.pick;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',byId(g)?.nom||'')});
+P.addEventListener('dragover',e=>{const c=g&&e.target.closest('[data-case]');if(!c)return;e.preventDefault();off();c.classList.add('vise')});
+P.addEventListener('dragend',()=>{g=null;off()});
+P.addEventListener('drop',e=>{const id=g,c=e.target.closest('[data-case]'),p=e.target.closest('[data-pick]');off();g=null;if(!id||!c)return;e.preventDefault();if(p&&p.dataset.pick!==id)echanger(id,p.dataset.pick);else if(!p)affecter(id,c.dataset.case)})}
 $('redraw').onclick=()=>proposer('Refaire tout le tirage au sort ?',()=>{const f=st.fix;st.fix=Object.fromEntries(Object.entries(f||{}).filter(([id])=>st.m[0]&&byId(id)));draw()},null,['Presque tout le monde va changer de mois. Les mois choisis à la main sont gardés quand c\'est possible.']);
 $('sCols').addEventListener('change',e=>{const v=+e.target.value,t=e.target.selectedOptions[0].textContent;setTimeout(()=>proposer('Changer l\'organisation ?',()=>{if(planOn()&&passed())return 'La tontine a commencé : l\'organisation ne peut plus changer.';const c=st.t.montant*v;if(v&&st.m.some(x=>due(x)>c+.004))return 'Avec '+v+' colonne'+(v>1?'s':'')+', certaines cotisations dépassent le total d\'un mois.';st.t.cols=v;if(!v)st.plan=null;else if(Array.isArray(st.plan)&&st.plan.length)st.plan=st.plan.map(mo=>pack(people(mo)));else{st.plan=null;draw()}},null,['Nouvelle organisation : '+t.toLowerCase()+'.']),0)});
 $('sFrais').addEventListener('change',e=>{const v=Math.max(0,+e.target.value||0);setTimeout(()=>proposer('Changer les frais de gestion ?',()=>{st.t.frais=v},null,['Frais retirés à chaque personne quand elle reçoit : '+F(v)+' au lieu de '+F(+st.t.frais||0)+'.']),0)});
