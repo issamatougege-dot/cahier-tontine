@@ -423,7 +423,7 @@ const byId=id=>st.m.find(m=>m.id===id);
 const people=mo=>{const o={};(mo||[]).flat().forEach(c=>o[c.m]=r2((o[c.m]||0)+c.v));return o};
 const sum=o=>r2(Object.values(o).reduce((a,b)=>a+b,0));
 /* Remplit les cases d'un mois avec des cotisations entières qui se complètent (150 + 50, 100 + 100…).
-   Une cotisation n'est coupée que si aucune combinaison entière n'existe. */
+   Un montant n'est jamais coupé : si rien ne tombe juste, une case dépasse un peu et une autre reste incomplète. */
 function entier(items,k,full){
  const L=[...items].sort((a,b)=>b[1]-a[1]),B=Array.from({length:k},()=>({r:full,c:[]}));let tours=0;
  const go=i=>{if(i===L.length)return true;if(++tours>60000)return false;const vu=new Set();
@@ -434,16 +434,15 @@ function pack(o){
  const full=+st.t.montant,C=+st.t.cols,cols=[],E=Object.entries(o).sort((a,b)=>b[1]-a[1]),out=B=>{B.sort((x,y)=>x.r-y.r).forEach(b=>cols.push(b.c.map(([m,v])=>({m,v:r2(v)}))));while(cols.length<C)cols.push([]);return cols.slice(0,C)};
  E.forEach(([m,v])=>{for(;v>=full-.004;v=r2(v-full))cols.push([{m,v:full}])});
  const L=E.map(([m,v])=>[m,r2(v%full)]).filter(e=>e[1]>.004&&full-e[1]>.004).sort((a,b)=>b[1]-a[1]),k=Math.max(0,C-cols.length);
- const B=entier(L,k,full);if(B)return out(B);
- for(const x of L){const Q=entier(L.filter(e=>e!==x),k,full);if(!Q)continue;let v=x[1];if(Q.reduce((a,b)=>a+b.r,0)<v-.004)continue;for(const b of Q.sort((p,q)=>q.r-p.r)){const t=Math.min(v,b.r);if(t>.004){b.c.push([x[0],t]);b.r=r2(b.r-t);v=r2(v-t)}}return out(Q)}
- const Q=Array.from({length:k},()=>({r:full,c:[]}));let c=0;
- L.forEach(([m,v])=>{while(v>.004&&c<k){const t=Math.min(v,Q[c].r);Q[c].c.push([m,t]);v=r2(v-t);Q[c].r=r2(Q[c].r-t);if(Q[c].r<.005)c++}});
- return out(Q);
+ for(let d=0;d<=full+.004;d+=full/20){const B=entier(L,k,r2(full+d));if(B)return out(B)}
+ const Q=Array.from({length:Math.max(1,k)},()=>({r:0,c:[]}));L.forEach(e=>{const b=Q.sort((p,q)=>q.r-p.r)[0];b.c.push(e);b.r=r2(b.r-e[1])});return out(Q);
 }
-/* personnes dont la cotisation est coupée entre deux cases sans nécessité de montant */
-const coupes=cols=>{const n={},full=+st.t.montant;cols.flat().forEach(k=>{if(k.v<full-.004)n[k.m]=(n[k.m]||0)+1});return Object.keys(n).filter(m=>n[m]>1)};
+/* cases qui dépassent le montant prévu, faute de cotisations qui se complètent */
+const coupes=cols=>cols.filter(c=>c.reduce((a,k)=>a+k.v,0)>+st.t.montant+.004);
+/* place encore libre dans une case : jamais plus que ce qui reste dans le mois */
+const libreDe=(mo,col)=>Math.max(0,r2(Math.min(+st.t.montant-col.reduce((a,k)=>a+k.v,0),cap()-sum(people(mo)))));
 const nbC=o=>coupes(pack(o)).length;
-/* échange de petits groupes de même somme entre deux mois, pour supprimer les coupes */
+/* échange de petits groupes de même somme entre deux mois, pour que les cases tombent juste */
 function affiner(mo,fige){
  const petits=o=>{const I=Object.keys(o).filter(id=>!fige[id]),R=[];I.forEach((a,i)=>{R.push([[a],o[a]]);I.slice(i+1).forEach(b=>R.push([[a,b],r2(o[a]+o[b])]))});return R};
  for(let t=0;t<12;t++){let fait=false;
@@ -615,11 +614,11 @@ function renderPlan(){
  else if(lack>.01&&!$('planMsg').innerHTML)$('planMsg').innerHTML='<div class="msg">Il manque '+F(lack)+' de cotisations par mois pour remplir toutes les cases.</div>';
  if(n>maxi())$('planMsg').innerHTML+=`<div class="msg err">Tout le monde ne rentre pas dans la durée prévue : il faut ${n} mois au lieu de ${maxi()}. Avec ${need()} colonnes, cela rentre. Changez « Organisation des tours » dans les réglages.</div>`;
  else{const lo=lowest(st.plan.map(people),n,exp);if(lo<-.01)$('planMsg').innerHTML+=`<div class="msg err">Attention : à certains mois, il manquera jusqu'à ${F(-lo)} dans la caisse pour payer tout le monde. Ajoutez un cotisant pour remplir les places libres, ou refaites le tirage.</div>`}
- const cp=iss?[]:st.plan.flatMap((mo,i)=>coupes(mo).map(m=>(byId(m)?.nom||'?')+' ('+F(due(byId(m)))+'), en '+monthName(i+1)));$('planNote').hidden=!cp.length;$('planNote').textContent=cp.length?'Réparti'+(cp.length>1?'s':'')+' sur deux cases : '+cp.join(' ; ')+'. Il n\'y a pas assez de petites cotisations pour compléter chaque case à '+F(full)+' avec des montants entiers.':'';
+ const cp=iss?[]:st.plan.flatMap((mo,i)=>coupes(mo).map(c=>c.map(k=>byId(k.m)?.nom||'?').join(' + ')+' = '+F(c.reduce((a,k)=>a+k.v,0))+', en '+monthName(i+1)));$('planNote').hidden=!cp.length;$('planNote').textContent=cp.length?'Montants gardés entiers : '+cp.join(' ; ')+'. Aucune combinaison ne fait exactement '+F(full)+', donc une autre case de ce mois est plus petite. Le total du mois reste juste.':'';
  $('plan').className='plan'+(edit?' editing':'');
  let h='<thead><tr><th>Mois</th>'+Array.from({length:+st.t.cols},(_,i)=>`<th>Colonne ${i+1}</th>`).join('')+'</tr></thead><tbody>';
  st.plan.forEach((mo,i)=>{h+=`<tr class="${i+1===c?'cur':''}"><td class="mo">${esc(monthName(i+1))}</td>`;
-  mo.forEach(col=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+='<td><div class="box">'+col.map(k=>{const x=byId(k.m),cl=['chip',(st.fix||{})[k.m]?'fix':'',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return edit?`<button class="${cl}" data-pick="${esc(k.m)}">${t}</button>`:`<div class="${cl}">${t}</div>`}).join('')+(full-v>.004?`<div class="chip free">Place libre<small>${F(full-v)}</small></div>`:'')+'</div></td>'});h+='</tr>'});
+  mo.forEach(col=>{const v=r2(col.reduce((a,k)=>a+k.v,0));h+='<td><div class="box">'+col.map(k=>{const x=byId(k.m),cl=['chip',(st.fix||{})[k.m]?'fix':'',edit&&sel===k.m?'sel':''].join(' '),t=`<span>${esc(x?x.nom:'?')}</span><small>${F(k.v)}</small>`;return edit?`<button class="${cl}" data-pick="${esc(k.m)}">${t}</button>`:`<div class="${cl}">${t}</div>`}).join('')+(libreDe(mo,col)>.004?`<div class="chip free">Place libre<small>${F(libreDe(mo,col))}</small></div>`:'')+'</div></td>'});h+='</tr>'});
  $('plan').innerHTML=h+'</tbody>';renderMover();
 }
 let view='mois',pf='';
@@ -877,8 +876,8 @@ function affiche(){
  const jour=k=>{const d=new Date(tourDay(k)+'T00:00:00');return isNaN(d)?'':d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})},U={7:'semaines',14:'quinzaines',30:'mois'}[st.t.freq]||'tours',M0=['B2:'+E+'2'];let r=4;
  [['DÉBUT',jour(1)],['FIN (DERNIER TOUR)',jour(n)],['DURÉE',n+' '+U],['NOMBRE DE TOURS',n+' tours, un par '+({7:'semaine',14:'quinzaine',30:'mois'}[st.t.freq]||'période')],['COTISANTS',st.m.length+' personnes'],['MONTANT PAR TOUR',F(total())],['MONTANT TOTAL GLOBAL',F(r2(total()*n))]].forEach(([a,b])=>{lig(r,21,T(r,1,a,23)+T(r,2,b,20)+Array.from({length:C-1},(_,i)=>T(r,i+3,'',20)).join(''));if(C>1)M0.push('C'+r+':'+E+r);r++});
  r++;lig(r,24,T(r,1,'',18)+cs(i=>T(r,i+2,'COLONNE '+(i+1),18)));r++;const N=n;
- for(let k=1;k<=N;k++,r++){const mo=st.plan[k-1]||[],q=Math.max(1,...mo.map(c=>c.length+(c.length&&sum(people([c]))<full-.004?1:0)));
-  lig(r,q===1?24:17*q+6,T(r,1,mois(k),19)+cs(i=>{const c=mo[i]||[];if(!c.length)return T(r,i+2,'Libre',21);return T(r,i+2,c.map(e=>byId(e.m)?.nom||'?').concat(sum(people([c]))<full-.004?['Place libre']:[]).join('\n'),20)}))}
+ for(let k=1;k<=N;k++,r++){const mo=st.plan[k-1]||[],q=Math.max(1,...mo.map(c=>c.length+(c.length&&libreDe(mo,c)>.004?1:0)));
+  lig(r,q===1?24:17*q+6,T(r,1,mois(k),19)+cs(i=>{const c=mo[i]||[];if(!c.length)return T(r,i+2,'Libre',21);return T(r,i+2,c.map(e=>byId(e.m)?.nom||'?').concat(libreDe(mo,c)>.004?['Place libre']:[]).join('\n'),20)}))}
  r++;(st.t.notes||'').split('\n').forEach(t=>{lig(r,22,t.trim()?T(r,1,t.trim(),22):'');r++});
  return livreZip([['Planning',feuille([2,31,...Array.from({length:C},()=>31)],R.join(''),{dir:'portrait',fh:1,view:'<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>',after:`<mergeCells count="${M0.length}">${M0.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>`})]],`<definedName name="_xlnm.Print_Area" localSheetId="0">Planning!$B$2:$${E}$${r-1}</definedName>`);
 }
